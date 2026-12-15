@@ -22,7 +22,7 @@
    ```
 
 4. Watch the **Release** workflow. It:
-   - checks that the tag matches `pyproject.toml` and takes the version's section of `CHANGELOG.md` as the release notes (`tools/release_version.py --notes`). A stable release whose version has no section, or an empty one, stops here; a pre-release without a section of its own uses the **Unreleased** entries. A test (`test_the_changelog_has_notes_for_the_version_in_pyproject`) checks the same on every pull request, so a missing section shows up before anything is tagged;
+   - checks that the tag matches `pyproject.toml` and takes the version's section of `CHANGELOG.md` as the release notes (`tools/release_version.py --notes`). A release whose version has no section, or a section without a single entry (blank lines and bare headings do not count), stops here; so does a pre-release, which takes the section of the version it is a candidate for. A tag that names another version than `pyproject.toml` is reported as that mismatch first. A test (`test_the_changelog_has_notes_for_the_version_in_pyproject`) checks the section on every pull request, so a missing one shows up before anything is tagged;
    - runs the Python gate again: formatting, lint, `mypy`, Power of Ten, tests. It does not run the client's checks; step 1 covers them;
    - builds the sdist and the wheel, checks their metadata and writes `SHA256SUMS.txt`. The browser client ships inside the package (`web/*` in `pyproject.toml`);
    - signs a SLSA build provenance attestation for the artifacts;
@@ -46,5 +46,5 @@ gh attestation verify tft-X.Y.Z-py3-none-any.whl --repo MITRAKER/TFT
 
 ## If something goes wrong
 
-- A failed **verify** job means the tag and `pyproject.toml` disagree, or the Python gate failed. Fix `main`, bump the version, and tag again with the next number. Do not move or delete the tag.
+- A failed **verify** job means the tag and `pyproject.toml` disagree, `CHANGELOG.md` has no entries for the version, or the Python gate failed. Fix `main`, bump the version, and tag again with the next number. Do not move or delete the tag.
 - A failed **publish** job after the release exists: re-run the job. `gh release create` fails on an existing release, so delete the half-made release (not the tag) in the GitHub UI first.

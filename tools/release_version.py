@@ -7,9 +7,9 @@ suffix, such as ``v1.2.0-rc.1``, is a pre-release of that same version: the
 suffix is dropped before the comparison and ``prerelease=true`` is reported.
 
 With ``--notes``, the script also writes the release notes: the version's
-section of ``CHANGELOG.md`` (``## [X.Y.Z] - date``), without its heading. A
-stable release must have that section. A pre-release uses it when it exists
-and the ``## [Unreleased]`` section otherwise.
+section of ``CHANGELOG.md`` (``## [X.Y.Z] - date``), without its heading. Every
+release needs that section with at least one entry, a pre-release too: it
+takes the section of the version it is a candidate for.
 
 Usage::
 
@@ -19,7 +19,8 @@ Usage::
 The script prints ``version=`` and ``prerelease=`` lines (and appends them to the
 ``--github-output`` file when given) and exits with 0 on a match, 1 on a
 mismatch and 2 on a malformed tag, an unreadable pyproject.toml, or a
-changelog without notes for the release.
+changelog without notes for the release. A mismatch is reported before the
+changelog is read, and on any failure nothing is written.
 """
 
 from __future__ import annotations
@@ -37,8 +38,11 @@ TAG_PATTERN = re.compile(r"^v(?P<version>\d+\.\d+\.\d+)(?P<suffix>-[0-9A-Za-z.]+
 SECTION_HEADING = re.compile(r"^## \[(?P<name>[^\]]+)\]")
 """A Keep a Changelog section heading, such as ``## [1.2.0] - 2026-01-31``."""
 
-LINK_DEFINITION = re.compile(r"^\[[^\]]+\]: ")
-"""A link definition, such as ``[1.2.0]: https://...``; they close the file."""
+LINK_DEFINITION = re.compile(r"^\[(?!\^)[^\]]+\]: ")
+"""A link definition, such as ``[1.2.0]: https://...``, but not a ``[^1]:`` footnote."""
+
+FENCES = ("```", "~~~")
+"""What opens and closes a fenced code block, in which a ``## [`` line is no heading."""
 
 UNRELEASED = "Unreleased"
 """The changelog section that collects changes before they have a version."""
@@ -80,12 +84,36 @@ def read_project_version(pyproject: Path) -> str:
     return version
 
 
+def section_headings(lines: Sequence[str]) -> list[tuple[int, str]]:
+    """Return the line number and the name of every ``## [name]`` heading outside code blocks."""
+    headings: list[tuple[int, str]] = []
+    fenced = False
+    for number, line in enumerate(lines):
+        if line.lstrip().startswith(FENCES):
+            fenced = not fenced
+        heading = None if fenced else SECTION_HEADING.match(line)
+        if heading is not None:
+            headings.append((number, heading.group("name")))
+    return headings
+
+
+def without_closing_definitions(lines: list[str]) -> list[str]:
+    """Return ``lines`` without the link definitions and blank lines at their end."""
+    end = len(lines)
+    for number in range(len(lines) - 1, -1, -1):
+        if lines[number].strip() and not LINK_DEFINITION.match(lines[number]):
+            break
+        end = number
+    return lines[:end]
+
+
 def changelog_section(text: str, name: str) -> str | None:
     """Return the body of the ``## [name]`` section of a changelog, or ``None`` without one.
 
-    The body runs from the line after the heading to the next ``## [`` heading,
-    or to the link definitions that close the file, without the blank lines
-    around it. It may be empty.
+    The body runs from the line after the heading to the next ``## [`` heading
+    outside a code block, without the blank lines around it. The last section
+    also leaves out the link definitions that close the file; link definitions
+    and footnotes inside a section stay in it. The body may be empty.
 
     Raises:
         ValueError: If ``name`` is empty or holds a ``]``: no heading could carry it.
@@ -93,39 +121,41 @@ def changelog_section(text: str, name: str) -> str | None:
     if not name or "]" in name:
         msg = f"{name!r} cannot name a changelog section"
         raise ValueError(msg)
-    body: list[str] | None = None
-    for line in text.splitlines():
-        heading = SECTION_HEADING.match(line)
-        if body is not None and (heading is not None or LINK_DEFINITION.match(line)):
-            break
-        if body is not None:
-            body.append(line)
-        elif heading is not None and heading.group("name") == name:
-            body = []
-    return None if body is None else "\n".join(body).strip()
+    lines = text.splitlines()
+    headings = section_headings(lines)
+    for position, (start, heading) in enumerate(headings):
+        if heading != name:
+            continue
+        if position + 1 < len(headings):
+            return "\n".join(lines[start + 1 : headings[position + 1][0]]).strip()
+        return "\n".join(without_closing_definitions(lines[start + 1 :])).strip()
+    return None
+
+
+def has_entries(section: str) -> bool:
+    """Return whether ``section`` holds a line that is neither blank nor a heading."""
+    return any(line.strip() and not line.lstrip().startswith("#") for line in section.splitlines())
 
 
 def release_notes(changelog: Path, release: ReleaseTag) -> str:
     """Return the notes for ``release`` from ``changelog``, ending with a newline.
 
-    A stable release needs a section of its own. A pre-release uses its
-    version's section when that has entries and the ``Unreleased`` one otherwise.
+    The notes are the section of the release's version; a pre-release takes the
+    section of the version it is a candidate for.
 
     Raises:
-        LookupError: If no section fits or it has no entries.
+        LookupError: If the changelog has no section for the version, or the
+            section holds no entry, only blank lines and headings.
         OSError: If the changelog cannot be read.
     """
-    text = changelog.read_text(encoding="utf-8")
-    names = (release.version, UNRELEASED) if release.prerelease else (release.version,)
-    for name in names:
-        section = changelog_section(text, name)
-        if section:
-            return section + "\n"
-    msg = (
-        f"{changelog} has no entries under '## [{release.version}]'; "
-        f"move the {UNRELEASED} entries under that heading first"
-    )
-    raise LookupError(msg)
+    section = changelog_section(changelog.read_text(encoding="utf-8"), release.version)
+    if section is None or not has_entries(section):
+        msg = (
+            f"{changelog} has no entries under '## [{release.version}]'; "
+            f"move the {UNRELEASED} entries under that heading first"
+        )
+        raise LookupError(msg)
+    return section + "\n"
 
 
 def write_outputs(release: ReleaseTag, github_output: Path | None) -> None:
@@ -171,17 +201,32 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def compare(tag: str, release: ReleaseTag, version: str, github_output: Path | None) -> int:
-    """Report a mismatch (status 1) or write the outputs (status 0)."""
-    if version != release.version:
-        print(
-            f"release_version: tag {tag} names version {release.version} "
-            f"but pyproject.toml says {version}; bump one of them",
-            file=sys.stderr,
-        )
-        return 1
-    write_outputs(release, github_output)
-    return 0
+def compare(tag: str, release: ReleaseTag, version: str) -> int:
+    """Return 0 when ``release`` names ``version``; report the mismatch and return 1 otherwise."""
+    if version == release.version:
+        return 0
+    print(
+        f"release_version: tag {tag} names version {release.version} "
+        f"but pyproject.toml says {version}; bump one of them",
+        file=sys.stderr,
+    )
+    return 1
+
+
+def publish(args: argparse.Namespace, release: ReleaseTag) -> int:
+    """Write the notes when asked for, then the outputs; return the exit status.
+
+    The outputs come last, so a run that fails on the notes leaves no version
+    behind for the steps after it.
+    """
+    try:
+        notes = None if args.notes is None else release_notes(args.changelog, release)
+    except (ValueError, OSError, LookupError) as error:
+        return fail(error)
+    status = 0 if notes is None else write_notes(args.notes, notes)
+    if status == 0:
+        write_outputs(release, args.github_output)
+    return status
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -190,11 +235,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         release = parse_tag(args.tag)
         version = read_project_version(args.pyproject)
-        notes = None if args.notes is None else release_notes(args.changelog, release)
-    except (TypeError, ValueError, OSError, LookupError) as error:
+    except (TypeError, ValueError, OSError) as error:
         return fail(error)
-    status = compare(args.tag, release, version, args.github_output)
-    return write_notes(args.notes, notes) if status == 0 and notes is not None else status
+    status = compare(args.tag, release, version)
+    return status if status != 0 else publish(args, release)
 
 
 def fail(error: Exception) -> int:
