@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-## [0.4.0] - 2026-11-16
+## [0.4.0] - 2026-12-15
 
 Milestone M3: the game is played in a browser, units stand on a positioning grid, every round ends with the lessons it teaches, and the scoring and the strategies were rebalanced.
 
@@ -26,6 +26,7 @@ Milestone M3: the game is played in a browser, units stand on a positioning grid
 - `tools/balance_report.py`: trades every class on every window of every symbol of a pack and plays probe policies (an empty board, one unit, every unit in the back rows, every unit in the front rows) against the greedy bot, then prints four tables as text or Markdown: classes, class by origin, champions and policies. `docs/BALANCE.md` explains the method, holds the current tables and states the known limits.
 - Node tooling for the client: `package.json`, `eslint.config.js` (ESLint with limits on complexity, nesting and function length), unit tests on Node's test runner in `tests/web/*.test.js` (`npm test`), and Playwright browser tests in `tests/web/e2e` that play the game in headless Chromium against `python -m tft serve` (`npm run test:e2e`).
 - CI: a `web` job lints the client, runs its unit tests and its browser tests, and `CI passed` requires it. CodeQL analyses `javascript-typescript` as well, and `Analyze (javascript-typescript)` is a required check (`tools/configure_repository.py`). Dependabot opens weekly grouped pull requests for the npm tooling.
+- Release notes: every GitHub Release opens with its version's section of this changelog, and the list of merged pull requests follows it. `tools/release_version.py --notes FILE` writes the section; the Release workflow refuses a stable tag whose version has no entries here before anything is built, a pre-release falls back to the Unreleased entries, and a test checks on every pull request that the version in `pyproject.toml` has its section.
 - `tft.name.GAME_NAME`: the product name, Team Fight Tackticktics, in one place. It replaces the working title Ticker Fight Tactics in the client, the terminal banner, the rule file header and the documents.
 
 ### Changed
