@@ -15,9 +15,11 @@ On Windows, `tools\bootstrap_windows.cmd` does all of this in one go: it install
 Python and the GitHub CLI if they are missing, signs you in, and runs the tool.
 
 The command is safe to repeat: it updates the rulesets in place instead of
-duplicating them. The tables below describe what it sets, so the state can also
-be checked by hand under **Settings** after cloning or transferring the
-repository, and whenever GitHub adds a new protection.
+duplicating them. After applying, it reads the secret-scanning settings back
+and prints a warning naming any that GitHub left off; the run still succeeds.
+The tables below describe what it sets, so the state can also be checked by
+hand under **Settings** after cloning or transferring the repository, and
+whenever GitHub adds a new protection.
 
 ## Code security (Settings, Code security)
 
@@ -31,7 +33,7 @@ repository, and whenever GitHub adds a new protection.
 | Code scanning, CodeQL | **Advanced** setup through `.github/workflows/codeql.yml`; leave *Default setup* off | Default and advanced setups conflict; the workflow version is reviewable and pinned |
 | Secret scanning | On | Detect committed credentials |
 | Push protection | On | Block pushes that contain credentials |
-| Non-provider patterns and validity checks | On | Broader secret detection |
+| Non-provider (generic) patterns and validity checks | On where GitHub offers them | Broader secret detection. GitHub accepts the request even where it does not offer them and leaves them off, and its documentation does not say which repositories get them. On this repository both stay off. The tool reads every secret-scanning setting back after applying and names any that GitHub left off; to check by hand, look under Settings, Advanced Security, Secret Protection |
 | Private vulnerability reporting | On | The reporting channel in `SECURITY.md` |
 
 ## Rules (Settings, Rules, Rulesets)

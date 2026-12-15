@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `tools/configure_repository.py` reported every secret-scanning setting as applied, and `docs/REPOSITORY_SETTINGS.md` listed them all as on, but GitHub accepts the request for a setting it does not offer the repository and leaves it off: on this repository, non-provider (generic) patterns and validity checks stayed off. The tool now reads the settings back after applying them and warns about every one that is still off, and the document says so.
+
 ## [0.4.0] - 2026-12-15
 
 Milestone M3: the game is played in a browser, units stand on a positioning grid, every round ends with the lessons it teaches, and the scoring and the strategies were rebalanced.
