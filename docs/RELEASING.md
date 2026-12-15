@@ -22,11 +22,11 @@
    ```
 
 4. Watch the **Release** workflow. It:
-   - checks that the tag matches `pyproject.toml` (`tools/release_version.py`);
+   - checks that the tag matches `pyproject.toml` and takes the version's section of `CHANGELOG.md` as the release notes (`tools/release_version.py --notes`). A stable release whose version has no section, or an empty one, stops here; a pre-release without a section of its own uses the **Unreleased** entries. A test (`test_the_changelog_has_notes_for_the_version_in_pyproject`) checks the same on every pull request, so a missing section shows up before anything is tagged;
    - runs the Python gate again: formatting, lint, `mypy`, Power of Ten, tests. It does not run the client's checks; step 1 covers them;
    - builds the sdist and the wheel, checks their metadata and writes `SHA256SUMS.txt`. The browser client ships inside the package (`web/*` in `pyproject.toml`);
    - signs a SLSA build provenance attestation for the artifacts;
-   - creates the GitHub Release with notes generated from the merged pull requests (categories in `.github/release.yml`);
+   - creates the GitHub Release: the changelog's section first, then the list of merged pull requests that GitHub generates (categories in `.github/release.yml`);
    - for a stable release, moves the `stable` tag to the release commit and marks the release as *Latest*.
 
 **Without a local git push:** open the Release workflow under Actions, press *Run workflow*,
