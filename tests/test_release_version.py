@@ -157,30 +157,64 @@ def test_changelog_section_may_be_empty() -> None:
     assert changelog_section("## [1.0.0]\n\n## [0.9.0]\n\n- A bug.\n", "1.0.0") == ""
 
 
+def test_changelog_section_keeps_footnotes_and_link_definitions_inside_a_section() -> None:
+    text = (
+        "## [1.1.0] - 2027-01-01\n\n### Added\n\n- A faster shop[^1], see the [guide].\n\n"
+        "[^1]: Measured on the starter pack.\n[guide]: https://example.com/guide\n\n"
+        "### Fixed\n\n- A crash on reroll.\n\n## [1.0.0] - 2026-01-31\n\n- Everything.\n"
+    )
+    section = changelog_section(text, "1.1.0")
+    assert section is not None
+    assert section.startswith("### Added")
+    assert "[^1]: Measured on the starter pack." in section
+    assert "[guide]: https://example.com/guide" in section
+    assert section.endswith("- A crash on reroll.")
+
+
+def test_changelog_section_of_the_last_release_keeps_a_footnote_before_the_links() -> None:
+    text = "## [0.9.0]\n\n- A bug[^1].\n\n[^1]: Rare.\n\n[0.9.0]: https://example.com\n"
+    assert changelog_section(text, "0.9.0") == "- A bug[^1].\n\n[^1]: Rare."
+
+
+@pytest.mark.parametrize("fence", ["```", "~~~"])
+def test_changelog_section_ignores_a_heading_inside_a_code_block(fence: str) -> None:
+    text = (
+        f"## [1.1.0]\n\n- The changelog format:\n\n{fence}markdown\n## [X.Y.Z] - date\n{fence}\n\n"
+        "- And more.\n\n## [1.0.0]\n\n- Everything.\n"
+    )
+    section = changelog_section(text, "1.1.0")
+    assert section is not None
+    assert section.endswith("- And more.")
+    assert changelog_section(text, "X.Y.Z") is None
+
+
 def test_release_notes_of_a_stable_release(tmp_path: Path) -> None:
     notes = release_notes(write_changelog(tmp_path), ReleaseTag("1.0.0", prerelease=False))
     assert notes == "The first release.\n\n### Added\n\n- Everything.\n"
 
 
-def test_release_notes_of_a_prerelease_fall_back_to_unreleased(tmp_path: Path) -> None:
-    notes = release_notes(write_changelog(tmp_path), ReleaseTag("1.1.0", prerelease=True))
-    assert notes == "### Added\n\n- Something new.\n"
-
-
-def test_release_notes_of_a_prerelease_prefer_its_own_section(tmp_path: Path) -> None:
+def test_release_notes_of_a_prerelease_take_the_section_of_its_version(tmp_path: Path) -> None:
     notes = release_notes(write_changelog(tmp_path), ReleaseTag("1.0.0", prerelease=True))
     assert notes.startswith("The first release.")
 
 
-def test_release_notes_refuse_a_stable_release_without_a_section(tmp_path: Path) -> None:
+@pytest.mark.parametrize("prerelease", [False, True])
+def test_release_notes_refuse_a_version_without_a_section(tmp_path: Path, prerelease: bool) -> None:
     with pytest.raises(LookupError, match=r"no entries under '## \[1\.1\.0\]'"):
-        release_notes(write_changelog(tmp_path), ReleaseTag("1.1.0", prerelease=False))
+        release_notes(write_changelog(tmp_path), ReleaseTag("1.1.0", prerelease=prerelease))
 
 
-def test_release_notes_refuse_empty_sections(tmp_path: Path) -> None:
-    changelog = write_changelog(tmp_path, "## [Unreleased]\n\n## [1.0.0] - 2026-01-31\n\n")
+@pytest.mark.parametrize(
+    "body",
+    ["", "\n\n", "### Added\n\n### Fixed\n", "#### Notes\n\n"],
+    ids=["nothing", "blank lines", "bare subheadings", "a bare deeper heading"],
+)
+def test_release_notes_refuse_a_section_without_entries(tmp_path: Path, body: str) -> None:
+    changelog = write_changelog(
+        tmp_path, f"## [Unreleased]\n\n- Next.\n\n## [1.0.0] - 2026-01-31\n\n{body}"
+    )
     with pytest.raises(LookupError, match="move the Unreleased entries"):
-        release_notes(changelog, ReleaseTag("1.0.0", prerelease=True))
+        release_notes(changelog, ReleaseTag("1.0.0", prerelease=False))
 
 
 def test_main_writes_the_release_notes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -211,6 +245,47 @@ def test_main_writes_no_notes_on_a_mismatch(tmp_path: Path) -> None:
         release_version.main(notes_argv(pyproject, write_changelog(tmp_path), notes, "v1.0.0")) == 1
     )
     assert not notes.exists()
+
+
+def test_main_reports_a_mismatch_before_it_looks_for_notes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pyproject = write_pyproject(tmp_path, "1.0.0")
+    notes = tmp_path / "notes.md"
+    output = tmp_path / "github_output"
+    argv = [
+        *notes_argv(pyproject, write_changelog(tmp_path), notes, "v1.1.0"),
+        *("--github-output", str(output)),
+    ]
+    assert release_version.main(argv) == 1
+    err = capsys.readouterr().err
+    assert "bump one of them" in err
+    assert "Unreleased" not in err
+    assert not notes.exists()
+    assert not output.exists()
+
+
+def test_main_leaves_no_outputs_when_the_notes_are_missing(tmp_path: Path) -> None:
+    pyproject = write_pyproject(tmp_path, "1.1.0")
+    output = tmp_path / "github_output"
+    argv = [
+        *notes_argv(pyproject, write_changelog(tmp_path), tmp_path / "notes.md", "v1.1.0"),
+        *("--github-output", str(output)),
+    ]
+    assert release_version.main(argv) == 2
+    assert not output.exists()
+
+
+def test_main_leaves_no_outputs_when_the_notes_cannot_be_written(tmp_path: Path) -> None:
+    pyproject = write_pyproject(tmp_path, "1.0.0")
+    output = tmp_path / "github_output"
+    notes = tmp_path / "missing" / "notes.md"
+    argv = [
+        *notes_argv(pyproject, write_changelog(tmp_path), notes, "v1.0.0"),
+        *("--github-output", str(output)),
+    ]
+    assert release_version.main(argv) == 2
+    assert not output.exists()
 
 
 def test_main_reports_notes_it_cannot_write(

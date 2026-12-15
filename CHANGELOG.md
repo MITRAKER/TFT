@@ -9,6 +9,7 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 
 - `tools/configure_repository.py` reported every secret-scanning setting as applied, and `docs/REPOSITORY_SETTINGS.md` listed them all as on, but GitHub accepts the request for a setting it does not offer the repository and leaves it off: on this repository, non-provider (generic) patterns and validity checks stayed off. The tool now reads the settings back after applying them and warns about every one that is still off, and the document says so.
+- Release notes (`tools/release_version.py`). A tag that names another version than `pyproject.toml` is reported as that mismatch (exit 1) before the changelog is read; with `--notes` it was reported as a missing changelog section, with the wrong advice. A section now ends only at the next `## [` heading outside a code block, so a footnote or a link definition inside a section no longer cuts its notes short; only the last section leaves out the link definitions that close the file. A section that holds only blank lines and headings counts as empty. A pre-release needs the section of its version like a stable release: the fallback to the Unreleased entries could never pass the tests the verify job runs right after. On any failure the script writes no notes and no outputs.
 
 ## [0.4.0] - 2026-12-15
 
