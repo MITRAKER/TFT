@@ -15,17 +15,28 @@ import configure_repository as cr
 Call = tuple[tuple[str, ...], str | None]
 
 
-class FakeRunner:
-    """Records every ``gh api`` call and answers the ruleset listing."""
+def every_setting(status: str) -> dict[str, Any]:
+    return {"security_and_analysis": {name: {"status": status} for name in cr.SCANNING_SETTINGS}}
 
-    def __init__(self, existing_rulesets: list[dict[str, Any]] | None = None) -> None:
+
+class FakeRunner:
+    """Records every ``gh api`` call and answers the ruleset listing and the repository."""
+
+    def __init__(
+        self,
+        existing_rulesets: list[dict[str, Any]] | None = None,
+        repository: object = None,
+    ) -> None:
         self.calls: list[Call] = []
         self.existing = existing_rulesets or []
+        self.repository = every_setting("enabled") if repository is None else repository
 
     def __call__(self, args: Sequence[str], stdin: str | None) -> str:
         self.calls.append((tuple(args), stdin))
         if tuple(args) == ("repos/o/r/rulesets",):
             return json.dumps(self.existing)
+        if tuple(args) == ("repos/o/r",):
+            return json.dumps(self.repository)
         return ""
 
 
@@ -100,6 +111,58 @@ def test_dry_run_calls_nothing(capsys: pytest.CaptureFixture[str]) -> None:
     out = capsys.readouterr().out
     assert "would apply: Enable Dependabot alerts" in out
     assert "would create or update ruleset: Protect release tags" in out
+
+
+def test_configure_reads_the_settings_back_last(capsys: pytest.CaptureFixture[str]) -> None:
+    runner = FakeRunner()
+    assert cr.configure("o/r", runner, dry_run=False) == 7
+    assert runner.calls[-1] == (("repos/o/r",), None)
+    assert capsys.readouterr().err == ""
+
+
+def test_configure_warns_about_settings_github_left_off(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    repository = every_setting("enabled")
+    repository["security_and_analysis"]["secret_scanning_non_provider_patterns"] = {
+        "status": "disabled"
+    }
+    del repository["security_and_analysis"]["secret_scanning_validity_checks"]
+    assert cr.configure("o/r", FakeRunner(repository=repository), dry_run=False) == 7
+    err = capsys.readouterr().err
+    assert (
+        "left these settings off: secret_scanning_non_provider_patterns, "
+        "secret_scanning_validity_checks." in err
+    )
+    assert "push_protection" not in err
+
+
+def test_main_still_succeeds_when_github_leaves_settings_off(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(cr, "gh_runner", FakeRunner(repository=every_setting("disabled")))
+    assert cr.main(["--repo", "o/r"]) == 0
+    captured = capsys.readouterr()
+    assert "7 setting(s) applied on o/r" in captured.out
+    assert "secret_scanning, secret_scanning_push_protection" in captured.err
+
+
+@pytest.mark.parametrize(
+    "repository",
+    [
+        {},
+        [],
+        None,
+        {"security_and_analysis": None},
+        {"security_and_analysis": dict.fromkeys(cr.SCANNING_SETTINGS, "enabled")},
+    ],
+)
+def test_settings_left_off_counts_whatever_is_not_reported_enabled(repository: object) -> None:
+    assert cr.settings_left_off(repository) == list(cr.SCANNING_SETTINGS)
+
+
+def test_settings_left_off_is_empty_when_everything_took() -> None:
+    assert cr.settings_left_off(every_setting("enabled")) == []
 
 
 @pytest.mark.parametrize("repo", ["nope", "/r", "o/", "a/b/c"])
