@@ -14,9 +14,30 @@ function watchForProblems(page) {
   return problems;
 }
 
+/** Whether this browser can draw the 3D figures; without WebGL the client keeps its flat art. */
+function canDraw3d(page) {
+  return page.evaluate(() => Boolean(document.createElement("canvas").getContext("webgl")));
+}
+
+/**
+ * Wait until the page has drawn its figures, when it can draw them, and say whether it can.
+ *
+ * The page draws its screen again once the figures are ready. A test that acts before then can
+ * see that drawing take back what its action had just shown, such as a unit dropping in.
+ */
+async function waitForFigures(page) {
+  const solid = await canDraw3d(page);
+  if (solid) {
+    await expect(page.locator("body")).toHaveClass(/has-figures/, { timeout: 60_000 });
+  }
+  return solid;
+}
+
+/** Open a fresh page and start a match on it once its figures are drawn. */
 async function startMatch(page, { seed, bots }) {
   await page.goto("/");
   await expect(page.locator("#brand")).toHaveText("Team Fight Tackticktics");
+  await waitForFigures(page);
   await page.fill("#opt-seed", String(seed));
   await page.locator("#opt-bots").fill(String(bots));
   await page.click("#btn-play");
@@ -91,19 +112,11 @@ test("the first round shows the trade, the lessons and the market slice", async 
   expect(problems).toEqual([]);
 });
 
-/** Whether this browser can draw the 3D figures; without WebGL the client keeps its flat art. */
-function canDraw3d(page) {
-  return page.evaluate(() => Boolean(document.createElement("canvas").getContext("webgl")));
-}
-
 test("the table shows the stage, the players and original art for every unit", async ({ page }) => {
   const problems = watchForProblems(page);
   await page.goto("/");
   await expect(page.locator("#showcase .token")).toHaveCount(25);
-  const solid = await canDraw3d(page);
-  if (solid) {
-    await expect(page.locator("body")).toHaveClass(/has-figures/, { timeout: 60_000 });
-  }
+  const solid = await waitForFigures(page);
   const likeness = solid ? ".stand .figure" : ".disc svg.art";
   await expect(page.locator(`#showcase .token ${likeness}`)).toHaveCount(25);
   await startMatch(page, { seed: 5, bots: 7 });
@@ -140,7 +153,6 @@ test("the board stands in an arena that is only scenery", async ({ page }) => {
   await expect(page.locator("#floor .props .pylon .coin")).toHaveCount(4);
   await expect(page.locator("#hero .backdrop .skyline")).toHaveCount(2);
   if (await canDraw3d(page)) {
-    await expect(page.locator("body")).toHaveClass(/has-figures/, { timeout: 60_000 });
     for (const prop of ["#floor .statue.bull", "#floor .statue.bear", "#floor .pylon.far-left"]) {
       await expect(page.locator(prop)).toHaveCSS("background-image", /^url\("blob:/, { timeout: 60_000 });
     }
@@ -339,10 +351,6 @@ test("on a narrow screen the shop sits right under the bench", async ({ page }) 
   const pageWidth = await page.evaluate("document.documentElement.scrollWidth");
   expect(pageWidth).toBeLessThanOrEqual(420);
   // A unit on the front row stands inside the floor: its head is not cut off at the top.
-  // The page is drawn again once when the figures are ready, so measure after that.
-  if (await canDraw3d(page)) {
-    await expect(page.locator("body")).toHaveClass(/has-figures/, { timeout: 60_000 });
-  }
   await page.locator("#shop .card:not(.empty):not(.poor)").first().click();
   await expect(page.locator("#toast")).toContainText("bought");
   await page.locator("#bench .slot.occupied").first().click();
