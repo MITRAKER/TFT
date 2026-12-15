@@ -15,6 +15,10 @@ security updates, the wider secret-scanning options, private vulnerability
 reporting and automatic deletion of merged branches, and it creates or updates
 two rulesets: *Protect main* and *Protect release tags*. Every step can be run
 again safely.
+
+GitHub accepts a request for a secret-scanning setting it does not offer the
+repository and leaves the setting off, so the script reads the settings back
+afterwards and warns about every one that is still off.
 """
 
 from __future__ import annotations
@@ -36,6 +40,14 @@ REQUIRED_CHECKS = (
 )
 """Status checks a pull request must pass before it can merge into main."""
 
+SCANNING_SETTINGS = (
+    "secret_scanning",
+    "secret_scanning_push_protection",
+    "secret_scanning_non_provider_patterns",
+    "secret_scanning_validity_checks",
+)
+"""The secret-scanning settings the script switches on, by their names in GitHub's API."""
+
 REPOSITORY_ADMIN_ROLE = 5
 """GitHub's id for the repository *admin* role, used as a ruleset bypass actor."""
 
@@ -55,12 +67,7 @@ class Step:
 def repository_steps(repo: str) -> tuple[Step, ...]:
     """Return the settings for ``repo`` that are single API calls."""
     scanning: dict[str, object] = {
-        "security_and_analysis": {
-            "secret_scanning": {"status": "enabled"},
-            "secret_scanning_push_protection": {"status": "enabled"},
-            "secret_scanning_non_provider_patterns": {"status": "enabled"},
-            "secret_scanning_validity_checks": {"status": "enabled"},
-        }
+        "security_and_analysis": {name: {"status": "enabled"} for name in SCANNING_SETTINGS}
     }
     return (
         Step(
@@ -187,6 +194,37 @@ def upsert_ruleset(repo: str, ruleset: dict[str, object], runner: Runner) -> str
     return "created"
 
 
+def reported_status(security: dict[str, object], name: str) -> object:
+    """Return the ``status`` GitHub reports for the setting ``name``, or ``None`` without one."""
+    state = security.get(name)
+    return state.get("status") if isinstance(state, dict) else None
+
+
+def settings_left_off(repository: object) -> list[str]:
+    """Return the secret-scanning settings that ``repository`` does not report as enabled.
+
+    ``repository`` is GitHub's answer to ``GET repos/OWNER/NAME``. A setting
+    the answer leaves out counts as off.
+    """
+    security = repository.get("security_and_analysis") if isinstance(repository, dict) else None
+    reported: dict[str, object] = security if isinstance(security, dict) else {}
+    return [name for name in SCANNING_SETTINGS if reported_status(reported, name) != "enabled"]
+
+
+def check_applied(repo: str, runner: Runner) -> list[str]:
+    """Read ``repo`` back, warn about every secret-scanning setting still off, and return them."""
+    left_off = settings_left_off(json.loads(runner((f"repos/{repo}",), None) or "{}"))
+    if left_off:
+        names = ", ".join(left_off)
+        print(
+            f"warning: GitHub accepted the request but left these settings off: {names}. "
+            "It may not offer them to this repository; look under Settings, Advanced "
+            "Security, Secret Protection.",
+            file=sys.stderr,
+        )
+    return left_off
+
+
 def configure(repo: str, runner: Runner, *, dry_run: bool) -> int:
     """Apply every setting to ``repo`` and return the number of settings handled.
 
@@ -209,6 +247,8 @@ def configure(repo: str, runner: Runner, *, dry_run: bool) -> int:
             continue
         outcome = upsert_ruleset(repo, ruleset, runner)
         print(f"ruleset {ruleset['name']}: {outcome}")
+    if not dry_run:
+        _ = check_applied(repo, runner)
     return len(steps) + len(rulesets)
 
 
