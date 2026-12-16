@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `tft serve` no longer prints a client's IP address when an error breaks off a connection. The standard library's `handle_error` printed it with the traceback, also without `--verbose`, so a playtest server, which refuses `--verbose` to keep testers' addresses out of the terminal, could still show one on a rare socket error. The server now logs the error with its traceback and without the address.
+
 ## [0.5.0] - 2026-12-16
 
 The playtest kit for milestone M3: the server times every round of a playtest, a report gives the verdict on the milestone's exit criteria, and a protocol takes the study from recruiting to the verdict.

@@ -702,6 +702,15 @@ class GameServer(ThreadingHTTPServer):
             host = "::1" if address.version == 6 else "127.0.0.1"  # noqa: PLR2004 - IP version 6
         return f"http://[{host}]:{port}/" if ":" in host else f"http://{host}:{port}/"
 
+    def handle_error(self, request: object, client_address: object) -> None:
+        """Log an error that broke off a connection: its traceback, never the client's address.
+
+        The standard library prints the address, also on a quiet server; a playtest
+        server promises its testers that it neither prints nor keeps their addresses.
+        """
+        del request, client_address  # the address names the client
+        LOG.exception("unhandled error while serving a connection")
+
 
 class DeadlineReader(io.RawIOBase):
     """Reads a connection and gives the whole request a limited time.
