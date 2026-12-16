@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tft"
-version = "0.5.0"
+version = "0.5.1"
 description = "TFT: the product package, shipped with CI/CD, CodeQL, Dependabot, NASA/JPL Power of Ten checks and tagged stable releases."
 readme = "README.md"
 requires-python = ">=3.11"
