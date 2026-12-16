@@ -9,7 +9,10 @@ The server only answers with data it produced itself. Numbers and booleans in
 a request are converted before use, action names are matched against the
 engine's own list, and nothing a client sends is echoed back. A refusal by the
 rules is reported with the reason the engine wrote for players; any other
-failure is reported as ``internal error`` and nothing more.
+failure is reported as ``internal error`` and nothing more. With
+``--playtest`` the server also appends round times to a local file the owner
+named (:mod:`tft.playtest`); nothing a client sends is written there and no
+route reads it.
 """
 
 from __future__ import annotations
@@ -36,6 +39,7 @@ from tft.errors import Refusal
 from tft.lessons import RoundSummary, summarize
 from tft.market import MarketPack, load_builtin
 from tft.name import GAME_NAME
+from tft.playtest import PlaytestLog, Setup, Stopwatch
 from tft.replay import ACTIONS, Action, Replay, apply_action
 from tft.rules import DEFAULT_RULES, Rules
 from tft.view import Json, catalog, match_state, report_view, summary_view
@@ -139,6 +143,7 @@ class Match:
     lock: threading.Lock = field(default_factory=threading.Lock)
     report: RoundReport | None = None
     summary: RoundSummary | None = None
+    stopwatch: Stopwatch | None = None
 
     def require_planning(self) -> tuple[Game, str, Replay]:
         """Return the game, the seat and the replay of a match that is waiting for its player.
@@ -168,15 +173,27 @@ class Match:
         return message
 
     def ready(self) -> None:
-        """Fight the open round, summarise it, and open the next one or finish the match."""
+        """Fight the open round, summarise it, and open the next one or finish the match.
+
+        On a playtest server the round's time is recorded once the next round is open.
+        """
         game, seat, replay = self.require_planning()
+        played = [action.kind for action in replay.rounds[-1]]
         self.report = game.finish_round()
         self.summary = summarize(game, seat, self.report)
         if game.finished or not game.player(seat).alive:
             replay.result = game.run()
+        else:
+            _ = game.start_round()
+            replay.rounds.append([])
+        self.log_round(self.report.round_id.label, played, replay.result)
+
+    def log_round(self, label: str, played: list[str], placements: list[str] | None) -> None:
+        """Record the time of the round just fought when the match is timed; else do nothing."""
+        if self.stopwatch is None or self.seat is None:
             return
-        _ = game.start_round()
-        replay.rounds.append([])
+        place = placements.index(self.seat) + 1 if placements is not None else None
+        self.stopwatch.lap(label, played, place)
 
     def step(self) -> None:
         """Play one whole round of a bots-only match.
@@ -229,8 +246,12 @@ class Lobby:
         rules: Rules = DEFAULT_RULES,
         pack: MarketPack | None = None,
         max_matches: int = MAX_MATCHES,
+        *,
+        playtest: PlaytestLog | None = None,
     ) -> None:
         """Start an empty lobby that plays under ``rules`` on ``pack``, by default the starter pack.
+
+        With ``playtest`` every match with a player seat is timed and recorded there.
 
         Raises:
             ValueError: If ``max_matches`` is not positive, the pack is too short
@@ -250,6 +271,7 @@ class Lobby:
             msg = f"the rules need {rules.min_players} players, the server seats at most {most + 1}"
             raise ValueError(msg)
         self.max_matches = max_matches
+        self.playtest = playtest
         self.matches: dict[str, Match] = {}
         self.lock = threading.Lock()
         self.clock = 0
@@ -279,16 +301,34 @@ class Lobby:
         pack = self.pack if market else None
         policies = {SEAT: None} if seat is not None else None
         game = Game(names, seed=seed, rules=self.rules, policies=policies, pack=pack)
-        replay = None
+        match = Match(secrets.token_urlsafe(9), game, seat, None, 0)
         if seat is not None:
             pack_name = pack.name if pack is not None else None
-            replay = Replay(seed, names, seat, self.rules.digest(), pack_name, [[]])
+            match.replay = Replay(seed, names, seat, self.rules.digest(), pack_name, [[]])
             _ = game.start_round()
+            match.stopwatch = self.stopwatch_for(match.id, match.replay)
         with self.lock:
             self.make_room()
-            match = Match(secrets.token_urlsafe(9), game, seat, replay, self.tick())
+            match.stamp = self.tick()
             self.matches[match.id] = match
         return match
+
+    def stopwatch_for(self, match_id: str, replay: Replay) -> Stopwatch | None:
+        """Start timing a new match with a player seat on a playtest server; ``None`` elsewhere.
+
+        It is called before the match joins the lobby, so no request reaches it untimed,
+        and without the lobby's lock held, so the record is written outside it.
+        """
+        if self.playtest is None:
+            return None
+        setup = Setup(
+            __version__,
+            replay.rules_digest,
+            replay.pack,
+            len(replay.players) - 1,
+            self.bots_range()[1],
+        )
+        return self.playtest.start(match_id, setup)
 
     def make_room(self) -> None:
         """Drop the least recently used match when the lobby is full, finished ones first."""

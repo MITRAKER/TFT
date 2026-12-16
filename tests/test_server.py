@@ -14,7 +14,9 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from importlib.resources import files
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -24,6 +26,7 @@ from tft import server as server_module
 from tft.errors import Refusal
 from tft.items import Component
 from tft.name import GAME_NAME
+from tft.playtest import PlaytestLog
 from tft.roster import CHAMPIONS, TRAITS
 from tft.rules import Rules
 from tft.server import (
@@ -50,6 +53,7 @@ from tft.server import (
 
 JSON = "application/json"
 SHORT = Rules(stages=1)
+NOW = datetime(2027, 1, 12, 14, 3, 59, tzinfo=UTC)
 
 
 def call(api: Api, method: str, path: str, payload: Any = None) -> tuple[int, Any]:
@@ -872,3 +876,100 @@ def test_verbose_servers_log_requests(capfd: pytest.CaptureFixture[str]) -> None
         loud.server_close()
         thread.join(timeout=5)
     assert "GET /api/health" in capfd.readouterr().err
+
+
+# Playtest timing -----------------------------------------------------------------
+
+
+def playtest_api(path: Path, *readings: float, rules: Rules = SHORT) -> Api:
+    """An API whose lobby times its seated matches on a clock that gives exactly ``readings``."""
+    log = PlaytestLog(path, clock=iter(readings).__next__, now=lambda: NOW)
+    return Api(Lobby(rules, playtest=log))
+
+
+def records(path: Path) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in path.read_text(encoding="ascii").splitlines()]
+
+
+def test_a_playtest_server_times_every_round_of_a_seated_match(tmp_path: Path) -> None:
+    path = tmp_path / "T03.jsonl"
+    api = playtest_api(path, 100.0, 130.0, 142.5, 150.0)
+    match_id = new_match(api, bots=7)["id"]
+    statuses = [
+        call(api, "POST", f"/api/matches/{match_id}/actions", {"kind": kind, "args": [arg]})[0]
+        for kind, arg in (("buy", 0), ("field", 0), ("field", 9))
+    ]
+    assert statuses == [200, 200, 400]
+    for _ in range(SHORT.max_rounds):
+        _ = call(api, "POST", f"/api/matches/{match_id}/ready")
+    start, *rounds = records(path)
+    assert start == {
+        "format": 1,
+        "kind": "match",
+        "tester": "T03",
+        "match": match_id,
+        "at": "2027-01-12T14:03Z",
+        "version": __version__,
+        "rules": SHORT.digest(),
+        "pack": "starter",
+        "bots": 7,
+        "bots_max": 7,
+    }
+    assert [(r["round"], r["seconds"], r["actions"]) for r in rounds] == [
+        ("1-1", 30.0, {"buy": 1, "field": 1}),
+        ("1-2", 12.5, {}),
+        ("1-3", 7.5, {}),
+    ]
+    replay = call(api, "GET", f"/api/matches/{match_id}/replay")[1]["replay"]
+    assert [r["place"] for r in rounds] == [None, None, replay["result"].index("you") + 1]
+
+
+def test_only_seated_matches_are_timed_and_a_refused_fight_is_not(tmp_path: Path) -> None:
+    path = tmp_path / "T03.jsonl"
+    api = playtest_api(path, 1.0, 2.0, 3.0, 4.0)
+    bots_only = new_match(api, spectate=True)["id"]
+    _ = call(api, "POST", f"/api/matches/{bots_only}/step")
+    assert not path.exists()
+    match_id = new_match(api)["id"]
+    for _ in range(SHORT.max_rounds):
+        _ = call(api, "POST", f"/api/matches/{match_id}/ready")
+    assert call(api, "POST", f"/api/matches/{match_id}/ready")[0] == 409
+    assert len(records(path)) == 1 + SHORT.max_rounds
+
+
+def test_a_seat_knocked_out_early_gets_its_place_and_the_bots_are_not_timed(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "T03.jsonl"
+    rules = Rules(stages=3, starting_health=3)
+    api = playtest_api(path, *(float(second) for second in range(0, 300, 10)), rules=rules)
+    match_id = new_match(api, bots=3)["id"]
+    state: dict[str, Any] = {"phase": "planning"}
+    for _ in range(rules.max_rounds):
+        state = call(api, "POST", f"/api/matches/{match_id}/ready")[1]["state"]
+        if state["phase"] == "finished":
+            break
+    assert state["phase"] == "finished"
+    rounds = records(path)[1:]
+    assert state["seat"]["alive"] is False
+    assert [r["place"] for r in rounds[:-1]] == [None] * (len(rounds) - 1)
+    assert rounds[-1]["place"] == state["placements"].index("you") + 1
+    assert len(rounds) < state["rounds_played"]
+
+
+def test_timing_changes_nothing_a_client_sees(tmp_path: Path) -> None:
+    timed = playtest_api(tmp_path / "T03.jsonl", *(float(second) for second in range(10)))
+    plain = Api(Lobby(SHORT))
+    answers: list[list[Any]] = [[], []]
+    for api, seen in zip((timed, plain), answers, strict=True):
+        state = new_match(api)
+        match_id = state.pop("id")
+        seen.append(state)
+        _ = call(api, "POST", f"/api/matches/{match_id}/actions", {"kind": "buy", "args": [0]})
+        for _ in range(SHORT.max_rounds):
+            status, data = call(api, "POST", f"/api/matches/{match_id}/ready")
+            data["state"].pop("id")
+            seen.append((status, data))
+        seen.append(call(api, "GET", f"/api/matches/{match_id}/replay"))
+    assert answers[0] == answers[1]
+    assert "T03" not in json.dumps(answers[0])
