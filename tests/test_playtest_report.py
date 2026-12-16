@@ -117,6 +117,10 @@ def test_a_whole_record_is_read_and_anything_else_is_not() -> None:
         "[1, 2]",
         "[" * 100_000,
         json.dumps({**MATCH, "format": 2}),
+        json.dumps({**MATCH, "format": True}),
+        json.dumps({**MATCH, "format": 1.0}),
+        json.dumps({**MATCH, "format": "1"}),
+        json.dumps({key: value for key, value in MATCH.items() if key != "format"}),
         json.dumps({**MATCH, "kind": "other"}),
         json.dumps({**MATCH, "tester": "T 01"}),
         json.dumps({**MATCH, "tester": ""}),
@@ -279,11 +283,14 @@ def test_odd_lobbies_and_early_stoppers_are_left_out_and_checked(tmp_path: Path)
 def test_the_tester_table_shows_how_each_session_went(tmp_path: Path) -> None:
     play(tmp_path, "T01", [95.0, *[40.0] * 9, 400.0, 30.0], place=1)
     play(tmp_path, "T02", [50.0] * 4, place=None)
+    play(tmp_path, "T03", [59.6] * 12)
     text = text_of(tmp_path)
     table = text.split("== Testers ==")[1].split("\n\n")[0].splitlines()
     rows = {line.split()[0]: re.split(r"\s{2,}", line) for line in table if line.startswith("T0")}
-    assert rows["T01"][1:] == ["yes", "1", "12", "95", "40", "400", "1", "6", "placed 1st"]
-    assert rows["T02"][1:] == ["no", "1", "4", "50", "50", "50", "0", "2", "left after 1-4"]
+    assert rows["T01"][1:] == ["yes", "1", "12", "95", "40.0", "400", "1", "6", "placed 1st"]
+    assert rows["T02"][1:] == ["no", "1", "4", "50", "50.0", "50", "0", "2", "left after 1-4"]
+    # Counted as under 60 s, so its median must not read 60 as a whole number would.
+    assert rows["T03"][4:7] == ["60", "59.6", "60"]
     assert [tool.ordinal(place) for place in (1, 2, 3, 4, 8)] == ["1st", "2nd", "3rd", "4th", "8th"]
 
 
@@ -326,6 +333,7 @@ def test_a_folder_is_read_without_its_other_files_and_markdown_is_ascii(tmp_path
     (tmp_path / "T02.jsonl").write_bytes(f"{json.dumps(odd, ensure_ascii=False)}\n".encode())
     upper = PlaytestLog(tmp_path / "T03.JSONL", clock=iter([0.0, 40.0]).__next__, now=lambda: NOW)
     upper.start("m-T03", SETUP).lap("1-1", [], None)
+    (tmp_path / "T09.jsonl").mkdir()
     log = tool.read_logs([tmp_path])
     assert log.files == 3
     text = tool.report(log, "markdown")

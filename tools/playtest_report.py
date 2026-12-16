@@ -217,7 +217,7 @@ def record_of(record: object) -> Start | Lap:
     Raises:
         ValueError: If it is not a record of this format.
     """
-    if not isinstance(record, dict) or record.get("format") != FORMAT:
+    if not isinstance(record, dict) or count_field(record, "format") != FORMAT:
         msg = f"not a record of format {FORMAT}"
         raise ValueError(msg)
     if LABEL.fullmatch(text_field(record, "tester")) is None:
@@ -242,12 +242,15 @@ def parse_line(text: str) -> Start | Lap | None:
 def files_in(paths: Sequence[Path]) -> list[Path]:
     """Return the files to read: every file given, and the ``.jsonl`` files in every folder.
 
-    The suffix is matched in any case, as the server takes it, on every platform.
+    The suffix is matched in any case, as the server takes it, on every platform. A folder
+    inside a folder is not read, even when its name ends in ``.jsonl``.
     """
     found: list[Path] = []
     for path in paths:
         found.extend(
-            sorted(item for item in path.iterdir() if item.suffix.lower() == SUFFIX)
+            sorted(
+                item for item in path.iterdir() if item.suffix.lower() == SUFFIX and item.is_file()
+            )
             if path.is_dir()
             else [path]
         )
@@ -447,7 +450,7 @@ def person_row(code: str, laps: Sequence[Lap], *, counted: bool) -> tuple[str, .
         str(len({lap.match for lap in laps})),
         str(len(laps)),
         f"{seconds[0]:.0f}",
-        f"{statistics.median(seconds):.0f}",
+        seconds_text(statistics.median(seconds)),
         f"{max(seconds):.0f}",
         str(sum(value > PAUSE for value in seconds)),
         str(sum(not lap.actions for lap in laps)),
@@ -463,7 +466,11 @@ def people_table(selection: Selection) -> Table:
     )
     head: tuple[str, ...] = ("Tester", "Counted", "Matches", "Rounds", "First round", "Median")
     head += ("Longest", f"Over {PAUSE / 60:.0f} min", "No action", "Ended")
-    note = "Seconds. The first round includes the first look at the game."
+    limit = f"{ROUND_LIMIT:.0f}"
+    note = (
+        f"Seconds. A median keeps its tenths, so a median under {limit} s never shows as "
+        f"{limit}. The first round includes the first look at the game."
+    )
     return Table("Testers", note, head, rows)
 
 
