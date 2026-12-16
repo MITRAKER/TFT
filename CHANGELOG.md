@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-16
+
+The playtest kit for milestone M3: the server times every round of a playtest, a report gives the verdict on the milestone's exit criteria, and a protocol takes the study from recruiting to the verdict.
+
 ### Added
 
 - `tft serve --playtest FILE` and `tft.playtest`: on a playtest server every match with a player seat is timed on the server's monotonic clock, from the moment the server opens a round to the moment it has answered the Fight that ends it, and one JSON line per match and per round is appended to FILE. FILE is named after the tester's code (for example `playtest/T07.jsonl`) and never grows past 1 MiB. A round line holds the round, its seconds, the planning actions the engine accepted by kind and, on the last round, the final place; a match line holds the build, the rules digest, the pack and the bots. Nothing a client sends is written, no route reads the file, responses and replays are unchanged, and no clock reaches the engine. The flag refuses `--verbose`, which logs IP addresses, and `--rules` and `--pack`: a playtest measures the game as it ships. The terminal shows each match and round as it is timed, and says when the file already holds an earlier run, is full or cannot be written. `playtest/` is ignored by git.
@@ -111,7 +115,8 @@ First tagged release: the repository pipeline and the M0 mock of the game.
 - `tools/release_version.py`: tag-to-version check used by the Release workflow.
 - `tools/configure_repository.py`: applies the GitHub-side settings (Dependabot alerts and security updates, secret scanning, private vulnerability reporting, the `main` and release-tag rulesets) through the GitHub CLI.
 
-[Unreleased]: https://github.com/MITRAKER/TFT/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/MITRAKER/TFT/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/MITRAKER/TFT/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/MITRAKER/TFT/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/MITRAKER/TFT/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/MITRAKER/TFT/compare/v0.1.0...v0.2.0
