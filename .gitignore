@@ -42,3 +42,6 @@ playwright-report/
 
 # Replays written by `tft play`
 replays/
+
+# Playtest logs hold external people's data and are never committed (docs/PLAYTEST.md)
+/playtest/

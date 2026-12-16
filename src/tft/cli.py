@@ -29,6 +29,7 @@ from tft.environment import Game, Player, RoundId, RoundReport, SeatView, Unit
 from tft.lessons import RoundSummary, summarize
 from tft.market import MarketPack, load_builtin
 from tft.name import GAME_NAME
+from tft.playtest import PlaytestLog
 from tft.replay import Action, Replay, apply_action, run_replay
 from tft.roster import active_traits_for
 from tft.rules import DEFAULT_RULES, Rules
@@ -421,13 +422,18 @@ def rules_command(args: argparse.Namespace, console: Console) -> int:
 def serve(args: argparse.Namespace, console: Console) -> int:
     """Serve the browser client and its API until interrupted.
 
+    The playtest log is checked before the rules and the pack are loaded, so a
+    refusal names its real cause; the errors of :func:`playtest_log` propagate.
+
     Raises:
-        ValueError: If the port is not between 0 and 65535.
+        ValueError: If the port is not between 0 and 65535, or ``--playtest`` is refused.
+        OSError: If the playtest file cannot be created or opened for appending.
     """
     if not 0 <= args.port <= MAX_PORT:
         msg = f"port must be 0 to {MAX_PORT}"
         raise ValueError(msg)
-    lobby = Lobby(load_rules(args.rules), load_pack(args.pack, market=True))
+    playtest = playtest_log(args, console)
+    lobby = Lobby(load_rules(args.rules), load_pack(args.pack, market=True), playtest=playtest)
     server = create_server(
         args.host,
         args.port,
@@ -447,11 +453,49 @@ def serve(args: argparse.Namespace, console: Console) -> int:
     return 0
 
 
+def playtest_log(args: argparse.Namespace, console: Console) -> PlaytestLog | None:
+    """Return the playtest log ``--playtest`` names, checked and announced; ``None`` without it.
+
+    Raises:
+        ValueError: If ``--verbose``, ``--rules`` or ``--pack`` is given too, the file is
+            not named after a tester code with ``.jsonl``, or the file is full.
+        OSError: If the file cannot be created or opened for appending.
+    """
+    if args.playtest is None:
+        return None
+    if args.verbose or args.rules is not None or args.pack is not None:
+        msg = (
+            "--playtest takes neither --verbose, which logs every tester's IP address, nor "
+            "--rules or --pack: a playtest measures the game as it ships"
+        )
+        raise ValueError(msg)
+    log = PlaytestLog(Path(args.playtest), notify_owner=console.write)
+    held = log.check()
+    console.write(f"Playtest: tester {log.tester}. Every round is recorded in {log.path.resolve()}")
+    if held > 0:
+        console.write(
+            f"That file already holds {held} bytes from an earlier run; new rounds are added to "
+            "them. If this is a new tester, stop with Ctrl+C and give a new file."
+        )
+    return log
+
+
 def add_market_options(parser: argparse.ArgumentParser) -> None:
     """Add the ``--pack`` and ``--no-market`` options."""
     parser.add_argument("--pack", help="market pack file (default: the built-in starter pack)")
     parser.add_argument(
         "--no-market", action="store_true", help="decide fights by power, not market replay"
+    )
+
+
+def add_record_options(parser: argparse.ArgumentParser) -> None:
+    """Add what ``tft serve`` writes down: ``--verbose`` and ``--playtest``."""
+    parser.add_argument("--verbose", action="store_true", help="log every request")
+    parser.add_argument(
+        "--playtest",
+        metavar="FILE",
+        help="record how long each round of a match with a player seat takes, in FILE, named "
+        "after the tester's code, for example playtest/T07.jsonl (see docs/PLAYTEST.md)",
     )
 
 
@@ -510,7 +554,7 @@ def add_serve_command(commands: argparse._SubParsersAction[argparse.ArgumentPars
     parser.add_argument(
         "--open", action="store_true", help="open the client in the default browser"
     )
-    parser.add_argument("--verbose", action="store_true", help="log every request")
+    add_record_options(parser)
     parser.set_defaults(func=serve)
 
 

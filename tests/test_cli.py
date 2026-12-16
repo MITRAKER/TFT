@@ -27,6 +27,7 @@ from tft.cli import (
 from tft.environment import AUGMENTS, CombatResult, Game, Player, RoundId, RoundReport, Unit
 from tft.lessons import RoundSummary
 from tft.name import GAME_NAME
+from tft.playtest import MAX_LOG_BYTES, PlaytestLog
 from tft.replay import Replay
 from tft.roster import champion
 from tft.rules import Rules
@@ -436,3 +437,64 @@ def test_serve_rejects_rules_the_pack_cannot_play(tmp_path: Path) -> None:
     fake = FakeConsole([])
     assert main(["serve", "--port", "0", "--rules", str(rules_path)], fake.console) == 2
     assert "error: a slice of 61 bars does not fit the pack's 60 dates" in fake.text
+
+
+def test_serve_records_a_playtest_and_says_where(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    logs: list[PlaytestLog | None] = []
+
+    def interrupted(server: GameServer) -> None:
+        logs.append(server.api.lobby.playtest)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(GameServer, "serve_forever", interrupted)
+    path = tmp_path / "pt" / "t07.jsonl"
+    fake = FakeConsole([])
+    assert main(["serve", "--port", "0", "--playtest", str(path)], fake.console) == 0
+    assert path.is_file()
+    assert fake.out[0] == f"Playtest: tester T07. Every round is recorded in {path.resolve()}"
+    assert "already holds" not in fake.text
+    path.write_bytes(b"{}\n")
+    again = FakeConsole([])
+    assert main(["serve", "--port", "0", "--playtest", str(path)], again.console) == 0
+    assert again.out[1] == (
+        "That file already holds 3 bytes from an earlier run; new rounds are added to them. "
+        "If this is a new tester, stop with Ctrl+C and give a new file."
+    )
+    assert main(["serve", "--port", "0"], again.console) == 0
+    assert logs[0] is not None
+    assert logs[0].tester == "T07"
+    assert logs[-1] is None
+
+
+def test_serve_refuses_a_playtest_it_cannot_keep(tmp_path: Path) -> None:
+    fake = FakeConsole([])
+    folder = tmp_path / "T01.jsonl"
+    folder.mkdir()
+    log = str(tmp_path / "T02.jsonl")
+    full = tmp_path / "T03.jsonl"
+    full.write_bytes(b"x" * MAX_LOG_BYTES)
+    for arguments in (
+        ["--playtest", str(tmp_path / "notes.txt")],
+        ["--playtest", log, "--verbose"],
+        ["--playtest", log, "--rules", str(tmp_path / "rules.toml")],
+        ["--playtest", log, "--pack", str(tmp_path / "pack.json")],
+        ["--playtest", str(folder)],
+        ["--playtest", str(full)],
+    ):
+        assert main(["serve", "--port", "0", *arguments], fake.console) == 2
+    assert fake.out[0] == (
+        "error: the playtest file must be named after the tester's code and end in .jsonl, "
+        "for example playtest/T07.jsonl (1 to 16 letters, digits or hyphens)"
+    )
+    refusal = (
+        "error: --playtest takes neither --verbose, which logs every tester's IP address, "
+        "nor --rules or --pack: a playtest measures the game as it ships"
+    )
+    assert fake.out[1:4] == [refusal] * 3
+    assert fake.out[4].startswith("error: [")
+    full_file = f"error: {full} is full ({MAX_LOG_BYTES} bytes); give this tester a new file"
+    assert fake.out[5] == full_file
+    assert len(fake.out) == 6
+    assert not (tmp_path / "T02.jsonl").exists()
