@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import http.client
 import io
 import json
@@ -557,6 +558,33 @@ def test_http_hides_unexpected_errors_and_logs_them(
     assert record.getMessage() == "unhandled error while answering a GET request"
     assert record.exc_info is not None
     assert "secret detail" in str(record.exc_info[1])
+
+
+def test_a_broken_connection_is_logged_without_the_client_address(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def broken(_handler: RequestHandler) -> None:
+        raise OSError(errno.ENOBUFS, "No buffer space available")
+
+    monkeypatch.setattr(RequestHandler, "handle_one_request", broken)
+    game_server = create_server("127.0.0.1", 0, lobby=Lobby(SHORT))
+    ours, theirs = socket.socketpair()
+    try:
+        with caplog.at_level(logging.ERROR, logger="tft.server"):
+            # The path every handler thread takes: an error that escapes the handler ends here.
+            game_server.process_request_thread(ours, ("203.0.113.7", 50123))
+    finally:
+        theirs.close()
+        game_server.server_close()
+    printed = capsys.readouterr()
+    # The standard library would print the address with the traceback, also on a quiet server.
+    assert "203.0.113.7" not in printed.out + printed.err + caplog.text
+    record = next(record for record in caplog.records if record.name == "tft.server")
+    assert record.getMessage() == "unhandled error while serving a connection"
+    assert record.exc_info is not None
+    assert isinstance(record.exc_info[1], OSError)
 
 
 def test_check_source_and_host_name() -> None:
