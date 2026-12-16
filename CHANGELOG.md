@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `tft serve --playtest FILE` and `tft.playtest`: on a playtest server every match with a player seat is timed on the server's monotonic clock, from the moment the server opens a round to the moment it has answered the Fight that ends it, and one JSON line per match and per round is appended to FILE. FILE is named after the tester's code (for example `playtest/T07.jsonl`) and never grows past 1 MiB. A round line holds the round, its seconds, the planning actions the engine accepted by kind and, on the last round, the final place; a match line holds the build, the rules digest, the pack and the bots. Nothing a client sends is written, no route reads the file, responses and replays are unchanged, and no clock reaches the engine. The flag refuses `--verbose`, which logs IP addresses, and `--rules` and `--pack`: a playtest measures the game as it ships. The terminal shows each match and round as it is recorded, and says when the file already holds an earlier run, is full or cannot be written. `playtest/` is ignored by git.
+- `tools/playtest_report.py`: reads the playtest logs and prints the verdict on milestone M3's exit criteria (ten external players; median round under 60 seconds, the median of each tester's own median) with a sign-test interval, two checks that compute the median another way, a row per tester, the planning actions used, what it left out and warnings.
+- `docs/PLAYTEST.md`: the protocol for the playtest: definitions fixed before the first session, recruiting, consent, hosting, the session script, the observation sheet, the survey, data handling and how findings become issues.
+
 ### Fixed
 
 - `tools/configure_repository.py` reported every secret-scanning setting as applied, and `docs/REPOSITORY_SETTINGS.md` listed them all as on, but GitHub accepts the request for a setting it does not offer the repository and leaves it off: on this repository, non-provider (generic) patterns and validity checks stayed off. The tool now reads the settings back after applying them and warns about every one that is still off, and the document says so.

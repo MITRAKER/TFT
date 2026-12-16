@@ -335,6 +335,8 @@ survives.
   bot matches.
 - **No playtest.** The playtest with ten external players that closes
   milestone M3 has not happened. Everything above is bots and replayed bars.
+  [PLAYTEST.md](PLAYTEST.md) is its protocol; `tft serve --playtest` and
+  `tools/playtest_report.py` measure it.
 
 ## What to do next
 
@@ -350,3 +352,4 @@ survives.
    tie-breaking does not count against it.
 4. **The playtest.** Ten external players and the median round time, the
    exit criteria of milestone M3 in [PRD.md](PRD.md).
+   [PLAYTEST.md](PLAYTEST.md) is the protocol.

@@ -33,6 +33,7 @@ The engine lives in [`src/tft`](src/tft):
 | `tft.replay` | Replay files: seed, rules digest, pack and the seat's actions reproduce a match |
 | `tft.view` | The JSON a client draws from: a seat's view, a spectator's view, the catalogue |
 | `tft.server` | The web server (`tft serve`): a JSON API over the engine, and the browser client's files |
+| `tft.playtest` | Playtest timing for `tft serve --playtest`: one JSON line per match and per round in the tester's own file, capped at 1 MiB; never read by the engine or by any route |
 | `tft.cli` | The command-line client (`tft serve`, `play`, `sim`, `replay`, `rules`) |
 | `tft.errors` | `Refusal`, the exception for an action the rules do not allow, with a reason for the player |
 | `tft.name` | The product name, in one place |
@@ -82,6 +83,7 @@ against seven bots.
 | `--pack FILE` | the starter pack | The market pack fights are decided on |
 | `--open` | off | Open the client in the default browser |
 | `--verbose` | off | Log every request |
+| `--playtest FILE` | off | Record how long each round of a match with a player seat takes, in FILE, named after the tester's code (for example `playtest/T07.jsonl`); refuses `--verbose`, `--rules` and `--pack`. See [docs/PLAYTEST.md](docs/PLAYTEST.md) |
 
 The server has no accounts and keeps its matches in memory, at most 32 of
 them: everybody who can reach it can see, spectate and delete every match, and
@@ -360,6 +362,17 @@ ones, and says what they cannot tell yet: the starter pack is one period of
 60 trading days, its origins are stand-ins, the bots are one greedy policy,
 and no playtest with people has happened.
 
+## Playtest
+
+The playtest that closes milestone M3 is recorded by `tft serve --playtest`
+and measured by `tools/playtest_report.py`;
+[docs/PLAYTEST.md](docs/PLAYTEST.md) is the protocol.
+
+```bash
+tft serve --playtest playtest/T07.jsonl      # one server and one file per tester
+python tools/playtest_report.py playtest     # the verdict on both exit criteria
+```
+
 ## Standards
 
 The code standards and the mapping of each of the ten NASA/JPL rules to the tool
@@ -384,9 +397,9 @@ command with `tools/configure_repository.py`.
 
 ```text
 .github/            workflows, Dependabot, CODEOWNERS, issue and PR templates
-docs/               PRD, balance, standards, release process, repository settings
+docs/               PRD, balance, playtest protocol, standards, release process, repository settings
 src/tft/            the engine: rules, economy, roster, formation, market, strategies, items, combat,
-                    environment, lessons, replay, view, server, cli
+                    environment, lessons, replay, view, server, playtest, cli
 src/tft/packs/      the built-in starter market pack
 src/tft/web/        the browser client that `tft serve` serves
 tests/              pytest suite, 95 % branch coverage required
@@ -396,6 +409,7 @@ tools/release_version.py  tag-to-version check used by the Release workflow
 tools/configure_repository.py  applies the GitHub-side settings (security, Dependabot, rulesets)
 tools/build_market_pack.py  builds a market pack from Yahoo Finance responses
 tools/balance_report.py  measures the classes, the champions, the grid and the bots on a pack
+tools/playtest_report.py  reads the playtest logs and gives the verdict on milestone M3's exit criteria
 tools/bootstrap_windows.cmd  Windows one-click: installs Python and the GitHub CLI, signs in, runs the tool
 pyproject.toml      package metadata and every tool's configuration
 requirements-dev.txt pinned development and CI tools (Dependabot keeps them current)

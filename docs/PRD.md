@@ -5,7 +5,7 @@
 | Status | Draft v0.1 for review |
 | Owner | Mitra Kermanian (MITRAKER) |
 | Repository | <https://github.com/MITRAKER/TFT> |
-| Last updated | 2026-11-16 |
+| Last updated | 2026-12-15 |
 
 ## 1. Summary
 
@@ -376,7 +376,9 @@ clients (web UI, CLI, bots)  ->  Game API (match, actions, observations, replays
   client of plain ES modules with no dependency and no build step: board,
   shop, bench, lobby, spectating and round summaries. It can download a
   replay but has no replay viewer yet. The engine ships as a package so the
-  CLI and bots need nothing else.
+  CLI and bots need nothing else. `tft serve --playtest FILE` times a
+  playtest's rounds in the server layer (`tft.playtest`) and appends them to
+  a local file; the engine never reads a clock.
 - **Quality gates.** Every change passes the repository's CI, Standards
   (ruff, mypy strict, Power of Ten), CodeQL and Security workflows; CI also
   lints the browser client and tests it in a real browser; releases are
@@ -389,7 +391,7 @@ clients (web UI, CLI, bots)  ->  Game API (match, actions, observations, replays
 | **M0 Mock** (released as v0.1.0) | Roster v0, environment mock (rounds, shop, pool, economy, star-ups, levels, augments, carousel, PvE, eliminations), `PowerResolver`, greedy bot, PRD | Deterministic eight-bot game runs to a result under the quality gates; 95 % branch coverage |
 | **M1 Playable CLI** (released as v0.2.0) | Human actions through the API, scouting observation, replay file, rules in a config file | A person plays a full match against seven bots in a terminal; replay verifies |
 | **M2 Market replay** (released as v0.3.0) | Market packs, `MarketResolver`, items as stops and targets, preview odds, the scripted Market board | Combat decided by real historical slices; fixture-based tests; the positioning grid moved to M3, where a spatial client gives it meaning |
-| **M3 Web client** (delivered in v0.4.0) | Board UI with the positioning grid, lobby, spectating, round summaries that explain the trading lesson, balance pass (made on the scoring, the strategies and the grid; the champions' costs and power and the trait bonuses are unchanged; see `docs/BALANCE.md`) | Playtest with ten external players; median round under 60 seconds. **Not met yet:** the playtest is the owner's task and has not been run, so neither number has been measured |
+| **M3 Web client** (delivered in v0.4.0) | Board UI with the positioning grid, lobby, spectating, round summaries that explain the trading lesson, balance pass (made on the scoring, the strategies and the grid; the champions' costs and power and the trait bonuses are unchanged; see `docs/BALANCE.md`) | Playtest with ten external players; median round under 60 seconds. **Not met yet:** the playtest is the owner's task and has not been run, so neither number has been measured. [PLAYTEST.md](PLAYTEST.md) fixes both measures before the first session (a round runs from the moment the server opens it to the moment it has answered the Fight that ends it; the result is the median of each counted tester's own median round), `tft serve --playtest` records the rounds and `tools/playtest_report.py` gives the verdict |
 | **M4 Multiplayer and ladder** | Authoritative server, matchmaking, ranked seasons tied to market packs | Public beta |
 
 ## 12. Risks and compliance
