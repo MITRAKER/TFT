@@ -16,8 +16,8 @@ This file fixes how both are measured before any data exists. Commit it
 before session 1. If a rule here changes after any data has been seen, report
 the number under the old rule and the number under the new one.
 
-Section 2 holds one decision for the owner before session 1: a round is the
-whole cycle the player goes through, not planning alone.
+Section 2 records the owner's decision of 2026-12-15: a round is the whole
+cycle the player goes through, not planning alone.
 
 ## 2. Definitions and edge cases
 
@@ -33,7 +33,7 @@ data is seen, the old and the new numbers are both reported.
   - It is read once at the end of every `Match.ready()`. That reading ends this round and starts the next.
   - A round holds, in the player's order: the previous fight's scene (7.6 to 11.1 s unless skipped or reduced motion), its result dialog with lessons, an augment pick on 2-1, 3-2 and 4-2, planning, and Fight. It also holds network transit and the server's own compute (25 ms or less).
   - Every second from match creation to the last accepted Fight falls in exactly one round. The last fight's scene, its result and the final placements fall in none.
-- **Owner's decision before session 1.** This kit measures the whole cycle. That is the round as the player lives it, and the least flattering reading. Planning time alone is not measured. If the PRD meant planning only, change this section before session 1 and say so in the PRD row; measuring planning alone needs client code, which is out of scope.
+- **Owner's decision, 2026-12-15.** The median round of PRD section 11 is the whole cycle, and this kit measures it. That is the round as the player lives it, and the least flattering reading. Planning time alone is not measured; measuring it would need client code, which is out of scope.
 - **Tester.** The code in the playtest file's name (`playtest/T07.jsonl` gives `T07`).
   - The owner gives each code to one person from outside the project and never reuses it.
   - One server process and one file per session.
