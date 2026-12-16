@@ -1,7 +1,7 @@
 # Playtest
 
 The protocol for the playtest that closes milestone M3. It fixes the measures
-before the first session, says what is recorded, and takes a session from
+before the first session, says what is recorded, and takes the study from
 recruiting to the verdict. `tft serve --playtest` records the rounds and
 `tools/playtest_report.py` reads them and gives the verdict.
 
@@ -122,7 +122,9 @@ them or attach them to an issue. No route of the server reads them; only
 
 The commands in this file are for PowerShell 5.1, the shell Windows opens by
 default, unless a block says Git Bash. PowerShell does not expand cmd.exe
-variables such as `%USERPROFILE%`; it needs `$env:USERPROFILE`.
+variables such as `%USERPROFILE%`; it needs `$env:USERPROFILE`. The `tft serve`
+and report commands use forward slashes in their paths, so they work unchanged
+in both shells; Git Bash would drop an unquoted backslash.
 
 - **A frozen release.** Use a release that contains `--playtest`, installed in
   its own virtual environment, so that every session runs the same build.
@@ -141,9 +143,9 @@ variables such as `%USERPROFILE%`; it needs `$env:USERPROFILE`.
   ```
 
 - **Two terminals.** Run `tft serve` from that venv in the root of the clone,
-  so that the `playtest` folder is the one git ignores. Open a terminal there
-  and put the venv first on its path; `tft --version` then names the frozen
-  release.
+  so that the files land in the clone's `playtest` folder, which git ignores
+  and the report reads. Open a terminal there and put the venv first on its
+  path; `tft --version` then names the frozen release.
 
   ```powershell
   $env:Path = "$env:USERPROFILE\tft-playtest\Scripts;$env:Path"
@@ -159,12 +161,12 @@ variables such as `%USERPROFILE%`; it needs `$env:USERPROFILE`.
 
   Run the report in another terminal, from the dev venv (`.venv`, activated
   as in the README's Development section).
-- **A pilot.** Pilot with a friendly person under `playtest\pilot\T00.jsonl`.
+- **A pilot.** Pilot with a friendly person under `playtest/pilot/T00.jsonl`.
   The report on `playtest` does not look into the folders inside it, so the
   pilot is never counted.
 
   ```powershell
-  tft serve --playtest playtest\pilot\T00.jsonl --open
+  tft serve --playtest playtest/pilot/T00.jsonl --open
   ```
 
   Check that the terminal lines appear, that the file grows, that the report
@@ -181,7 +183,7 @@ variables such as `%USERPROFILE%`; it needs `$env:USERPROFILE`.
   In the dev venv:
 
   ```powershell
-  python tools\playtest_report.py playtest\pilot
+  python tools/playtest_report.py playtest/pilot
   ```
 
 - **Recruiting.** Recruit 12 to 13 people for 10 counted testers. All must be
@@ -204,10 +206,10 @@ to 50 minutes, then answer a short questionnaire and talk with me for a few
 minutes.
 
 What is recorded: under your tester code {CODE}, never your name, the game
-server notes how long each round took, how many of each game action you used,
-and your final place; I take notes on how you play and what you say, under
-the same code; the questionnaire asks closed questions about the game and how
-often you play games or trade.
+server notes the minute your match started, how long each round took, how
+many of each game action you used, and your final place; I take notes on how
+you play and what you say, under the same code; the questionnaire asks closed
+questions about the game and how often you play games or trade.
 
 What is not recorded: your name, IP address, device, browser, screen or voice;
 nothing is filmed.
@@ -228,44 +230,58 @@ You must be 18 or older.
 [ ] I agree. Code {CODE}. Date ____.
 ```
 
-Fill in `{CODE}`, the tester's code; `{DATE}`, the withdrawal date, 30 days
-after the last session; `{DATE+90}`, the day the data is deleted, 90 days
-after the last session (section 13); and `{CONTACT}`, where withdrawal
-requests go. Keep the bracketed sentence for a remote session and leave it
-out otherwise.
+Before session 1, fix the date of the last session you plan, with room to
+spare. `{DATE}`, the withdrawal date, is 30 days after it, and `{DATE+90}`,
+the day the data is deleted, is 90 days after it (section 13). Write the same
+two dates on every form and card; if the study runs longer, each tester's data
+is still deleted by the date on their form. Fill in `{CODE}`, the tester's
+code, and `{CONTACT}`, where withdrawal requests go. Keep the bracketed
+sentence for a remote session and leave it out otherwise.
 
 The tester leaves with a card: code, withdrawal date, contact.
 
 ## 6. Hosting
 
-One server per session, started in the session terminal (section 4).
+One server per session, started in the session terminal (section 4). The
+server has no accounts: everybody who can reach it can play on it, and every
+match they play and every Fight they press is recorded under the tester's
+code. Let nobody but the tester reach it.
 
 - **In person (preferred).** Keep the terminal out of the tester's sight.
 
   ```powershell
-  tft serve --playtest playtest\T03.jsonl --open
+  tft serve --playtest playtest/T03.jsonl --open
   ```
 
-- **LAN.** Add `--host 0.0.0.0`, allow Python on private networks only when
-  Windows asks, and give the tester `http://<IP>:8000/`, where `<IP>` is this
-  machine's address on the network.
+- **LAN.** Use it only on a network where you trust every device, such as
+  your home network; anywhere else, use the remote setup. Add
+  `--host 0.0.0.0`, allow Python on private networks only when Windows asks,
+  and give the tester `http://<IP>:8000/`, where `<IP>` is this machine's
+  address on the network. Stop the server as soon as play ends.
 
   ```powershell
-  tft serve --playtest playtest\T03.jsonl --host 0.0.0.0
+  tft serve --playtest playtest/T03.jsonl --host 0.0.0.0
   ```
 
 - **Remote.**
-  1. Run `cloudflared tunnel --url http://127.0.0.1:8000` and note the
+  1. Turn off recording, transcription and AI notes in the call service
+     before the call. The consent text says that screen and voice are not
+     recorded.
+  2. Run `cloudflared tunnel --url http://127.0.0.1:8000` and note the
      address it prints, `https://<words>.trycloudflare.com`.
-  2. Start the server with that name. Here `quick-brown-fox` stands for the
+  3. Start the server with that name. Here `quick-brown-fox` stands for the
      words cloudflared printed:
 
      ```powershell
-     tft serve --playtest playtest\T03.jsonl --allow-host quick-brown-fox.trycloudflare.com
+     tft serve --playtest playtest/T03.jsonl --allow-host quick-brown-fox.trycloudflare.com
      ```
 
-  3. Send the URL in the call chat; the tester shares their screen.
-  4. Stop both when done.
+  4. Send the URL to the tester alone, in the call chat, and ask them not to
+     pass it on: anyone who has it can play on this server. `--allow-host`
+     only lets the server answer to that name; it keeps no one out. The
+     tester shares their screen.
+  5. Stop cloudflared and the server with Ctrl+C as soon as play ends. Every
+     session gets a new tunnel and a new URL.
 
 Never press Play on a playtest server: a smoke test means opening the lobby
 page only.
@@ -275,11 +291,14 @@ page only.
 - **Before.** The next unused code. The file does not exist. The session
   terminal runs the frozen venv. The terminal shows `Playtest: tester T0N`.
   The lobby page opens. The sheet, the consent text, the survey and the card
-  are ready.
+  are ready. For a remote session, recording, transcription and AI notes are
+  off in the call service.
 - **During.** The tester keeps the default settings. Watch the terminal for
-  `not the default lobby` lines.
-- **After.** Stop the server with Ctrl+C, run the report (section 11) and
-  check the tester's row.
+  `not the default lobby` lines. A `match ... started` line that the tester
+  did not cause means someone else is on the server: stop the server, and the
+  tunnel if there is one, and note it on the sheet.
+- **After.** Stop the server with Ctrl+C, and after a remote session
+  cloudflared too. Run the report (section 11) and check the tester's row.
 
 ## 8. Session script, 75 minutes
 
@@ -350,7 +369,7 @@ Debrief questions, spoken; the owner notes the answers in their own words:
 ## 11. After each session
 
 ```powershell
-python tools\playtest_report.py playtest
+python tools/playtest_report.py playtest
 ```
 
 Check Counted, Rounds and Ended in the tester's row, then file the sheet.
@@ -361,7 +380,7 @@ Check Counted, Rounds and Ended in the tester's row, then file the sheet.
   report goes through `Out-File`:
 
   ```powershell
-  python tools\playtest_report.py playtest --format markdown | Out-File -Encoding utf8 playtest\report.md
+  python tools/playtest_report.py playtest --format markdown | Out-File -Encoding utf8 playtest/report.md
   ```
 
   In Git Bash:
@@ -370,9 +389,12 @@ Check Counted, Rounds and Ended in the tester's row, then file the sheet.
   python tools/playtest_report.py playtest --format markdown > playtest/report.md
   ```
 
-- Fill Results (section 15): the criteria table, the How sure lines, any
-  DIFFERENT check, how many testers saw no fight scene, and the attestation
-  that the codes went to different people from outside the project.
+- Fill Results (section 15): the criteria table; from the lines under it, the
+  How sure line, the line of testers under 60 s and the share of rounds with
+  no planning action; any DIFFERENT check; how many testers saw no fight
+  scene; and the attestation that the codes went to different people from
+  outside the project. Leave out the line of the testers' own medians: the
+  consent text promises that only totals are published.
 - Update PRD section 11 and BALANCE.md. In the PRD row, "Not met yet: ..."
   becomes "Met on <date>: N testers, median round S s (interval L to H s,
   <verdict>), see PLAYTEST.md Results", or "Not met on <date>: ...".
@@ -384,12 +406,16 @@ Check Counted, Rounds and Ended in the tester's row, then file the sheet.
 
 ## 13. Data handling and withdrawal
 
-- The scheduling contacts are the only link between people and codes. They
-  are deleted at the withdrawal date, 30 days after the last session.
-- Logs, sheets and surveys are deleted 90 days after the last session; the
-  aggregate Results stay.
-- Withdrawal: delete `playtest\T0N.jsonl`, the sheet and the survey row,
-  rerun the report, and update Results.
+- The scheduling contacts link people to codes. Calendar entries and call or
+  chat history that name a tester count as scheduling contacts too: their
+  time matches the minute in the tester's match line. All of them are deleted
+  on `{DATE}`, the withdrawal date (section 5).
+- The whole `playtest` folder (the logs, the pilot and `report.md`), the
+  sheets and the surveys are deleted by `{DATE+90}`; the aggregate Results
+  stay.
+- Withdrawal: delete `playtest/T0N.jsonl`, the sheet and the survey row,
+  rerun the report, save the Markdown report again (section 12), and update
+  Results.
 
 ## 14. Troubleshooting
 
@@ -398,7 +424,7 @@ Check Counted, Rounds and Ended in the tester's row, then file the sheet.
 | A refusal at start-up | Read the message; remove `--verbose`, `--rules` or `--pack`, or fix the file name. |
 | "is full" | Use the next code. |
 | "already holds" | Stop unless it is the same tester after a restart. |
-| "cannot write" | Close any program that has the file open (Excel locks files). One round is lost; note it. |
+| "cannot write" | Close any program that has the file open (Excel locks files). Every round until the terminal says "is written again" is lost, although its round line still appears; note which rounds. |
 | Crash | Run the same command again; the tester reloads and presses Play; the report will show 2 matches. |
 | New tunnel URL | Restart `tft serve` with the new `--allow-host`, same file. |
 
