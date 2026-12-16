@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from balance_report import Table, render_markdown, render_text
-from tft.playtest import FORMAT, LABEL, Setup
+from tft.playtest import FORMAT, LABEL, SUFFIX, Setup
 from tft.replay import ACTIONS
 
 ROUND_LIMIT = 60.0
@@ -147,9 +147,13 @@ def seconds_of(raw: object) -> float:
     """Return a round's length in seconds.
 
     Raises:
-        ValueError: Unless it is a finite number of at least 0.
+        ValueError: Unless it is a finite number of at least 0 that fits in a float.
     """
-    if isinstance(raw, bool) or not isinstance(raw, int | float) or not 0 <= raw < math.inf:
+    if (
+        isinstance(raw, bool)
+        or not isinstance(raw, int | float)
+        or not 0 <= raw <= sys.float_info.max
+    ):
         msg = "seconds is not a finite number of at least 0"
         raise ValueError(msg)
     return float(raw)
@@ -236,15 +240,24 @@ def parse_line(text: str) -> Start | Lap | None:
 
 
 def files_in(paths: Sequence[Path]) -> list[Path]:
-    """Return the files to read: every file given, and the ``.jsonl`` files in every folder."""
+    """Return the files to read: every file given, and the ``.jsonl`` files in every folder.
+
+    The suffix is matched in any case, as the server takes it, on every platform.
+    """
     found: list[Path] = []
     for path in paths:
-        found.extend(sorted(path.glob("*.jsonl")) if path.is_dir() else [path])
+        found.extend(
+            sorted(item for item in path.iterdir() if item.suffix.lower() == SUFFIX)
+            if path.is_dir()
+            else [path]
+        )
     return found
 
 
 def read_logs(paths: Sequence[Path]) -> Log:
     """Read every record of the logs at ``paths``, file by file and line by line.
+
+    A byte-order mark, which some editors write when they save a file, is dropped.
 
     Raises:
         OSError: If a file cannot be read.
@@ -255,7 +268,7 @@ def read_logs(paths: Sequence[Path]) -> Log:
     laps: list[Lap] = []
     skipped = 0
     for file in files:
-        for text in file.read_text(encoding="utf-8", errors="replace").splitlines():
+        for text in file.read_text(encoding="utf-8-sig", errors="replace").splitlines():
             record = parse_line(text)
             if isinstance(record, Start):
                 starts.append(record)
@@ -332,6 +345,17 @@ def met(passed: bool) -> str:
     return "MET" if passed else "NOT MET"
 
 
+def seconds_text(value: float) -> str:
+    """Return seconds to a tenth, or to a hundredth where a tenth would cross the limit.
+
+    A median of 59.95 s is under :data:`ROUND_LIMIT`, so it is printed as 59.95, not as
+    60.0. The server writes tenths, so every median is a multiple of 0.025 s and a
+    hundredth is always enough.
+    """
+    text = f"{value:.1f}"
+    return text if (float(text) < ROUND_LIMIT) == (value < ROUND_LIMIT) else f"{value:.2f}"
+
+
 def criteria_table(selection: Selection, verdict: Verdict) -> Table:
     """Build the table of the two exit criteria and the milestone."""
     counted = len(selection.counted)
@@ -339,7 +363,7 @@ def criteria_table(selection: Selection, verdict: Verdict) -> Table:
     measured = (
         f"no tester has {MIN_ROUNDS} rounds yet"
         if verdict.median is None
-        else f"{verdict.median:.1f} s, the median of {counted} testers' own medians"
+        else f"{seconds_text(verdict.median)} s, the median of {counted} testers' own medians"
     )
     rows = (
         ("Ten external players", f"{counted} testers with {MIN_ROUNDS}+ rounds", met(players)),
@@ -356,9 +380,9 @@ def how_sure(interval: tuple[float, float, float] | None) -> str:
         return "How sure: fewer than six testers, too few for an interval."
     low, high, coverage = interval
     return (
-        f"How sure: for players like these testers, the median round lies between {low:.1f} s "
-        f"and {high:.1f} s ({coverage:.1%} confidence). This covers chance in who came, not "
-        "how they were recruited."
+        "How sure: for players like these testers, the median round lies between "
+        f"{seconds_text(low)} s and {seconds_text(high)} s ({coverage:.1%} confidence). "
+        "This covers chance in who came, not how they were recruited."
     )
 
 
@@ -371,7 +395,7 @@ def sureness(selection: Selection, verdict: Verdict) -> list[str]:
     under = sum(value < ROUND_LIMIT for value in verdict.medians)
     return [
         how_sure(verdict.interval),
-        f"Testers' medians, fastest first (s): {' '.join(f'{v:.1f}' for v in verdict.medians)}",
+        f"Testers' medians, fastest first (s): {' '.join(map(seconds_text, verdict.medians))}",
         f"Testers under {ROUND_LIMIT:.0f} s: {under} of {len(verdict.medians)}.",
         (
             f"Rounds with no planning action: {idle:.0%}. A short round is good news only "
@@ -384,7 +408,7 @@ def check_row(name: str, values: Sequence[float], verdict: Verdict) -> tuple[str
     """Return one check: its median and whether it agrees with the verdict."""
     value = statistics.median(values)
     agrees = (value < ROUND_LIMIT) == verdict.met
-    return (name, f"{value:.1f} s", "same" if agrees else "DIFFERENT")
+    return (name, f"{seconds_text(value)} s", "same" if agrees else "DIFFERENT")
 
 
 def checks_table(selection: Selection, verdict: Verdict) -> Table:
@@ -516,7 +540,7 @@ def report(log: Log, style: str = "text") -> str:
     parts = [
         heading(log),
         render(criteria_table(selection, verdict)),
-        "\n".join(sureness(selection, verdict)),
+        ("\n\n" if style == "markdown" else "\n").join(sureness(selection, verdict)),
         render(checks_table(selection, verdict)) if verdict.medians else "",
         render(people_table(selection)),
         render(actions_table(selection)) if selection.counted else "",

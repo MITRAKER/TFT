@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import codecs
 import json
 import re
 from datetime import UTC, datetime
@@ -88,6 +89,15 @@ def test_the_report_reads_what_the_server_writes(tmp_path: Path) -> None:
     ]
 
 
+def test_a_byte_order_mark_does_not_hide_the_first_record(tmp_path: Path) -> None:
+    odd = Setup("0.5.0", "5c550ffc30673da2", "starter", 3, 7)
+    path = play(tmp_path, "T01", [40.0] * 10, setup=odd)
+    path.write_bytes(codecs.BOM_UTF8 + path.read_bytes())
+    log = tool.read_logs([tmp_path])
+    assert (log.starts[0].setup, log.skipped) == (odd, 0)
+    assert tool.select(log).counted == {}
+
+
 def test_a_whole_record_is_read_and_anything_else_is_not() -> None:
     assert tool.parse_line(json.dumps(MATCH)) == tool.Start(
         "T01", "abc", "2027-01-12T14:03Z", SETUP
@@ -120,6 +130,7 @@ def test_a_whole_record_is_read_and_anything_else_is_not() -> None:
         json.dumps({**ROUND, "seconds": True}),
         json.dumps({**ROUND, "seconds": float("nan")}),
         json.dumps({**ROUND, "seconds": float("inf")}),
+        json.dumps({**ROUND, "seconds": 10**400}),
         json.dumps({**ROUND, "place": 0}),
         json.dumps({**ROUND, "place": 2.5}),
         json.dumps({**ROUND, "actions": {"dance": 1}}),
@@ -186,7 +197,7 @@ def test_ten_testers_with_short_rounds_meet_m3(tmp_path: Path) -> None:
         ["Milestone M3", "both rows above", "MET"],
     ]
     assert "lies between 35.0 s and 50.0 s (97.9% confidence)" in text
-    assert "Testers' medians, fastest first (s): 30.0 35.0 38.0 40.0 42.0" in text
+    assert "recruited.\nTesters' medians, fastest first (s): 30.0 35.0 38.0 40.0 42.0" in text
     assert "Testers under 60 s: 10 of 10." in text
     assert "Rounds with no planning action: 50%." in text
     assert "- (nothing)" in text
@@ -206,6 +217,35 @@ def test_nine_testers_or_long_rounds_do_not_meet_m3(tmp_path: Path) -> None:
     assert "How sure: fewer than six testers, too few for an interval." in few
 
 
+def test_a_median_just_under_the_limit_is_not_printed_as_the_limit(tmp_path: Path) -> None:
+    middle = text_of(players(tmp_path / "middle", [50.0, 52, 55, 57, 59.9, 60, 61, 62, 63, 70]))
+    assert "59.95 s, the median of 10 testers' own medians" in middle
+    assert verdict_of(middle, "Median round under 60 seconds") == "MET, narrowly"
+    row = next(line for line in middle.splitlines() if line.startswith("Every round"))
+    assert re.split(r"\s{2,}", row)[1:] == ["59.95 s", "same"]
+    players(tmp_path / "edge", [40.0, 41, 42, 43, 44, 45, 46, 47])
+    play(tmp_path / "edge", "T09", [59.9] * 6 + [60.0] * 6)
+    play(tmp_path / "edge", "T10", [60.0] * 12)
+    edge = text_of(tmp_path / "edge")
+    assert verdict_of(edge, "Median round under 60 seconds") == "MET, clearly"
+    assert "lies between 41.0 s and 59.95 s (97.9% confidence)" in edge
+    assert "fastest first (s): 40.0 41.0 42.0 43.0 44.0 45.0 46.0 47.0 59.95 60.0\n" in edge
+    assert "Testers under 60 s: 9 of 10." in edge
+    assert [tool.seconds_text(value) for value in (59.94, 59.96, 60.0, 60.04)] == [
+        "59.9",
+        "59.96",
+        "60.0",
+        "60.0",
+    ]
+
+
+def test_a_tester_counts_from_the_tenth_round(tmp_path: Path) -> None:
+    play(tmp_path, "T01", [40.0] * 10)
+    play(tmp_path, "T02", [40.0] * 9)
+    selection = tool.select(tool.read_logs([tmp_path]))
+    assert (list(selection.counted), list(selection.short)) == (["T01"], ["T02"])
+
+
 def test_without_a_counted_tester_there_is_no_median(tmp_path: Path) -> None:
     text = text_of(players(tmp_path, [40.0], rounds=9))
     assert verdict_of(text, "Median round under 60 seconds") == "NOT MET"
@@ -220,10 +260,12 @@ def test_odd_lobbies_and_early_stoppers_are_left_out_and_checked(tmp_path: Path)
     players(tmp_path, [50.0, 55, 58, 61.5, 70, 75])
     play(tmp_path, "T07", [90.0] * 9, place=None)
     play(tmp_path, "T08", [20.0] * 12, setup=Setup("0.5.0", "5c550ffc30673da2", "starter", 3, 7))
-    play(tmp_path, "T09", [20.0] * 12, setup=Setup("0.5.0", "5c550ffc30673da2", None, 7, 7))
+    play(tmp_path, "T09", [20.0] * 12, setup=Setup("0.5.1", "0" * 16, None, 7, 7))
     text = text_of(tmp_path)
     assert verdict_of(text, "Median round under 60 seconds") == "MET, narrowly"
     assert "59.8 s, the median of 6 testers' own medians" in text
+    assert "Rounds with no planning action: 50%." in text
+    assert text.endswith("Warnings (read them before quoting the result):\n- (none)")
     rows = [line for line in text.splitlines() if line.startswith(("Every round", "With the"))]
     assert [re.split(r"\s{2,}", row)[1:] for row in rows] == [
         ["59.8 s", "same"],
@@ -263,7 +305,7 @@ def test_the_actions_table_counts_testers_and_times(tmp_path: Path) -> None:
 def test_warnings_name_what_to_check_before_quoting(tmp_path: Path) -> None:
     play(tmp_path, "T01", [40.0] * 12)
     play(tmp_path / "again", "T01", [40.0] * 3, setup=Setup("0.5.1", "0" * 16, "starter", 7, 7))
-    stray = json.dumps({**ROUND, "match": "lost"})
+    stray = json.dumps({**ROUND, "tester": "T02", "match": "lost"})
     (tmp_path / "T02.jsonl").write_bytes(f"{stray}\nnot a record\n".encode())
     text = tool.report(tool.read_logs([tmp_path, tmp_path / "again"]))
     warnings = text.split("Warnings (read them before quoting the result):\n")[1].splitlines()
@@ -273,6 +315,7 @@ def test_warnings_name_what_to_check_before_quoting(tmp_path: Path) -> None:
         "- 1 line(s) held no record and were skipped.",
         "- Tester T01 has 2 matches: check the session sheet.",
     ]
+    assert "- Tester T02: 1 round(s), the last 1-1: fewer than 10." in text
     assert text.startswith("Read 3 file(s): 2 match(es) and 16 round(s), 2027-01-12 to 2027-01-12")
 
 
@@ -281,12 +324,16 @@ def test_a_folder_is_read_without_its_other_files_and_markdown_is_ascii(tmp_path
     (tmp_path / "notes.txt").write_text("not a log", encoding="utf-8")
     odd = {**MATCH, "tester": "T02", "match": "caf\u00e9", "bots": 3}
     (tmp_path / "T02.jsonl").write_bytes(f"{json.dumps(odd, ensure_ascii=False)}\n".encode())
+    upper = PlaytestLog(tmp_path / "T03.JSONL", clock=iter([0.0, 40.0]).__next__, now=lambda: NOW)
+    upper.start("m-T03", SETUP).lap("1-1", [], None)
     log = tool.read_logs([tmp_path])
-    assert log.files == 2
+    assert log.files == 3
     text = tool.report(log, "markdown")
     assert "### Exit criteria of milestone M3" in text
     assert "| Criterion | Measured | Verdict |" in text
+    assert "too few for an interval.\n\nTesters' medians, fastest first (s): 40.0\n\n" in text
     assert "- Tester T02, match caf?: 3 of 7 bots, market pack starter: not the default" in text
+    assert "- Tester T03: 1 round(s), the last 1-1: fewer than 10." in text
     assert text.isascii()
     with pytest.raises(ValueError, match="the format must be one of text, markdown"):
         tool.report(log, "html")
