@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-17
+
+A patch for the playtest: a full log stays full, and the report survives a damaged log.
+
 ### Fixed
 
 - A full playtest log now stays full. Before, once a round line no longer fit under the 1 MiB limit, a shorter line after it could still be written: the file went on after a gap and the terminal said it was written again. Now the first line that does not fit ends the recording in that file until the server stops, and the terminal says once, before the round it costs, that the file is full and nothing from here on is recorded in it.
@@ -128,7 +132,8 @@ First tagged release: the repository pipeline and the M0 mock of the game.
 - `tools/release_version.py`: tag-to-version check used by the Release workflow.
 - `tools/configure_repository.py`: applies the GitHub-side settings (Dependabot alerts and security updates, secret scanning, private vulnerability reporting, the `main` and release-tag rulesets) through the GitHub CLI.
 
-[Unreleased]: https://github.com/MITRAKER/TFT/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/MITRAKER/TFT/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/MITRAKER/TFT/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/MITRAKER/TFT/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/MITRAKER/TFT/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/MITRAKER/TFT/compare/v0.3.0...v0.4.0
