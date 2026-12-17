@@ -175,7 +175,7 @@ in both shells; Git Bash would drop an unquoted backslash.
 
   ```text
   Playtest: tester T00. Every round is recorded in C:\Users\owner\TFT\playtest\pilot\T00.jsonl
-  Team Fight Tackticktics 0.5.0 is serving at http://127.0.0.1:8000/ (Ctrl+C stops it)
+  Team Fight Tacticks <version> is serving at http://127.0.0.1:8000/ (Ctrl+C stops it)
   playtest T00: match Qh3x7_pZr2aB started, 7 of 7 bots, market pack starter
   playtest T00: round 1-1 took 41.5 s
   ```
@@ -199,7 +199,7 @@ Read it aloud or hand it over on paper. Consent is recorded as code, date and
 ticked box; no name is written down.
 
 ```text
-Playtest of Team Fight Tackticktics.
+Playtest of Team Fight Tacticks.
 
 I'm testing the game, not you. You will play one match in your browser for up
 to 50 minutes, then answer a short questionnaire and talk with me for a few

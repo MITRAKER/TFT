@@ -26,7 +26,7 @@ The work is done when:
 
 ## 2. The project
 
-**Team Fight Tackticktics** (Python package `tft`) is an original auto-battler
+**Team Fight Tacticks** (Python package `tft`) is an original auto-battler
 with a trading theme. Champions are trading archetypes: Hodl Hamster, Vol
 Vampire, Black Swan. Their origins are asset classes, and their classes are
 trading styles. Fights are decided by real historical market data, shipped as

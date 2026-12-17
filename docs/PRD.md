@@ -1,15 +1,15 @@
-# Product Requirements Document: Team Fight Tackticktics (TFT)
+# Product Requirements Document: Team Fight Tacticks (TFT)
 
 | | |
 | --- | --- |
 | Status | Draft v0.1 for review |
 | Owner | Mitra Kermanian (MITRAKER) |
 | Repository | <https://github.com/MITRAKER/TFT> |
-| Last updated | 2026-12-15 |
+| Last updated | 2026-12-17 |
 
 ## 1. Summary
 
-Team Fight Tackticktics is a strategy game in the auto-battler genre in which the
+Team Fight Tacticks is a strategy game in the auto-battler genre in which the
 pieces are **trading strategies**, the gold is **capital**, and the battles are
 **real market sessions replayed from historical data**. A player drafts a
 board of trader-champions from a shared shop, combines copies to star them up,
@@ -123,7 +123,7 @@ The match ends when one player remains, or at the hard round cap.
 
 ## 6. Mechanic mapping: auto-battler to trading
 
-| Auto-battler mechanic | In Team Fight Tackticktics | What it teaches |
+| Auto-battler mechanic | In Team Fight Tacticks | What it teaches |
 | --- | --- | --- |
 | Little Legend with 100 health | The trader's **drawdown budget** | Health is a resource; blowing up is the only unrecoverable loss |
 | Gold | **Capital** | Compounding beats spending |
@@ -418,11 +418,14 @@ clients (web UI, CLI, bots)  ->  Game API (match, actions, observations, replays
 
 ## 14. Open questions
 
-1. **Name.** Decided by the product owner on 2026-11-14: **Team Fight
-   Tackticktics**. It replaces the working title "Ticker Fight Tactics" and
+1. **Name.** **Team Fight Tacticks**: tactics and market ticks in one word.
+   The product owner first decided on **Team Fight Tackticktics** on
+   2026-11-14, replacing the working title "Ticker Fight Tactics", and
+   respelled it on 2026-12-17 so that it is easier to read and to spell. It
    keeps the TFT initials. It is kept in one place, `src/tft/name.py`. The
    name, logo and store copy must stay distinct from Riot Games' trademark
-   "Teamfight Tactics".
+   "Teamfight Tactics", so the plain spelling "Team Fight Tactics" is not an
+   option.
 2. **Combat scoring.** Risk-adjusted P&L (for example return divided by
    maximum drawdown over the slice) or plain P&L? The first is more
    educational, the second more legible. Since M3 the engine scores
