@@ -7,5 +7,5 @@ test keeps in step).
 
 from __future__ import annotations
 
-GAME_NAME = "Team Fight Tackticktics"
+GAME_NAME = "Team Fight Tacticks"
 """The name shown to players."""

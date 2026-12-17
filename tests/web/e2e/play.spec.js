@@ -36,7 +36,7 @@ async function waitForFigures(page) {
 /** Open a fresh page and start a match on it once its figures are drawn. */
 async function startMatch(page, { seed, bots }) {
   await page.goto("/");
-  await expect(page.locator("#brand")).toHaveText("Team Fight Tackticktics");
+  await expect(page.locator("#brand")).toHaveText("Team Fight Tacticks");
   await waitForFigures(page);
   await page.fill("#opt-seed", String(seed));
   await page.locator("#opt-bots").fill(String(bots));

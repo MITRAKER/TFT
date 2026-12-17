@@ -1,4 +1,4 @@
-"""Team Fight Tackticktics: the engine package.
+"""Team Fight Tacticks: the engine package.
 
 The product is a trading auto-battler (see ``docs/PRD.md``). :mod:`tft.rules`
 holds every tunable number, :mod:`tft.economy` the income rules,
