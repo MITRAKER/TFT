@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `docs/HANDOFF.md`: where the project stands and how its characters are built, for the colleagues and the coding agent who take over the work on the champions' looks. It covers the releases and pull requests so far, the rules of the repository, the art direction, how the portraits and the 3D figures are made and drawn, the limits the tests hold them to, and the open items.
+
 ## [0.5.2] - 2026-12-17
 
 A patch for the playtest: a full log stays full, and the report survives a damaged log.
