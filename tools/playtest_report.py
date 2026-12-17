@@ -31,6 +31,7 @@ from pathlib import Path
 from balance_report import Table, render_markdown, render_text
 from tft.playtest import FORMAT, LABEL, SUFFIX, Setup
 from tft.replay import ACTIONS
+from tft.server import MAX_ROUND_ACTIONS
 
 ROUND_LIMIT = 60.0
 """Seconds: the median round must be under this."""
@@ -163,12 +164,17 @@ def counts_of(raw: object) -> dict[str, int]:
     """Return a round's planning actions by kind.
 
     Raises:
-        ValueError: Unless every kind is a known action and every count a whole number.
+        ValueError: Unless every kind is a known action, every count a whole number, and
+            the round holds no more actions than the server takes in one round.
     """
     if not isinstance(raw, dict) or not set(raw) <= set(ACTIONS):
         msg = "actions are not counts of known kinds"
         raise ValueError(msg)
-    return {kind: count_field(raw, kind) for kind in raw}
+    counts = {kind: count_field(raw, kind) for kind in raw}
+    if sum(counts.values()) > MAX_ROUND_ACTIONS:
+        msg = f"a round holds more than {MAX_ROUND_ACTIONS} actions"
+        raise ValueError(msg)
+    return counts
 
 
 def start_of(record: Mapping[str, object]) -> Start:

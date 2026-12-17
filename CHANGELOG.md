@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A full playtest log now stays full. Before, once a round line no longer fit under the 1 MiB limit, a shorter line after it could still be written: the file went on after a gap and the terminal said it was written again. Now the first line that does not fit ends the recording in that file until the server stops, and the terminal says once, before the round it costs, that the file is full and nothing from here on is recorded in it.
+- `tools/playtest_report.py` skips a round line that holds more planning actions than the server takes in one round (500). A damaged or hand-edited log with huge counts made it stop with exit 2 instead of giving the report.
+
 ## [0.5.1] - 2026-12-16
 
 A patch for the playtest: the server never prints a client's address when an error breaks off a connection.

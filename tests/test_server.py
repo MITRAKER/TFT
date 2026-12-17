@@ -24,6 +24,7 @@ import pytest
 
 from tft import __version__
 from tft import server as server_module
+from tft.environment import Game, RoundId
 from tft.errors import Refusal
 from tft.items import Component
 from tft.name import GAME_NAME
@@ -1001,3 +1002,36 @@ def test_timing_changes_nothing_a_client_sees(tmp_path: Path) -> None:
         seen.append(call(api, "GET", f"/api/matches/{match_id}/replay"))
     assert answers[0] == answers[1]
     assert "T03" not in json.dumps(answers[0])
+
+
+def test_a_round_is_timed_once_the_next_is_open_and_told_outside_every_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    events: list[str] = []
+    held: list[tuple[bool, bool]] = []
+    open_round = Game.start_round
+
+    def start_round(game: Game) -> RoundId:
+        events.append("open")
+        return open_round(game)
+
+    def clock() -> float:
+        events.append("clock")
+        return float(len(events))
+
+    def notify(message: str) -> None:
+        del message
+        held.append((lobby.lock.locked(), log.lock.locked()))
+
+    monkeypatch.setattr(Game, "start_round", start_round)
+    log = PlaytestLog(tmp_path / "T03.jsonl", clock=clock, now=lambda: NOW, notify_owner=notify)
+    lobby = Lobby(SHORT, playtest=log)
+    api = Api(lobby)
+    match_id = new_match(api)["id"]
+    for _ in range(SHORT.max_rounds):
+        assert call(api, "POST", f"/api/matches/{match_id}/ready")[0] == 200
+    # A round's clock starts once the engine has opened it and stops once the engine has
+    # opened the next, just before the Fight is answered; the last Fight opens none.
+    assert events == ["open", "clock"] * SHORT.max_rounds + ["clock"]
+    # File and terminal output never happen under the lobby's lock or the log's lock.
+    assert held == [(False, False)] * (1 + SHORT.max_rounds)

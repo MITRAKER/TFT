@@ -116,6 +116,7 @@ class PlaytestLog:
         self.limit = limit
         self.lock = threading.Lock()
         self.problem: str | None = None
+        self.full = False
 
     def check(self) -> int:
         """Create the folder and the file if needed; return how many bytes the file already holds.
@@ -143,10 +144,13 @@ class PlaytestLog:
         return Stopwatch(self, match, opened)
 
     def write(self, record: Mapping[str, object]) -> None:
-        """Append ``record`` as one JSON line; a failure costs that line and the owner is told."""
+        """Append ``record`` as one JSON line; a failure costs that line and the owner is told.
+
+        Once the file is full nothing more is appended to it while the server runs.
+        """
         line = json.dumps({"format": FORMAT, **record}, separators=(",", ":")) + "\n"
         with self.lock:
-            problem = self.append(line.encode("ascii"))
+            problem = self.full_message() if self.full else self.append(line.encode("ascii"))
             changed, self.problem = problem != self.problem, problem
         if changed:
             self.notify_owner(f"playtest: {problem or f'{self.path} is written again'}")
@@ -154,16 +158,24 @@ class PlaytestLog:
     def append(self, data: bytes) -> str | None:
         """Append ``data`` unless the file would pass its limit; return what went wrong, or None.
 
-        The caller holds the lock, so the size check and the write are one step.
+        The caller holds the lock, so the size check and the write are one step. The
+        first line that would pass the limit makes the file full for the rest of the
+        run: a shorter line after it is refused too, so the file ends where the
+        recording stopped and never resumes after a gap.
         """
         try:
             with self.path.open("ab") as stream:
                 if os.fstat(stream.fileno()).st_size + len(data) > self.limit:
-                    return f"{self.path} is full; the rounds after this one are not recorded"
+                    self.full = True
+                    return self.full_message()
                 _ = stream.write(data)
         except OSError as error:
             return f"cannot write {self.path} ({error.strerror or error}); a line is lost"
         return None
+
+    def full_message(self) -> str:
+        """Return what the owner is told when the file is full: once, before the round it costs."""
+        return f"{self.path} is full; nothing from here on is recorded in it"
 
 
 @dataclass
