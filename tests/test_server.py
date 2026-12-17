@@ -47,6 +47,7 @@ from tft.server import (
     host_name,
     is_address,
     json_response,
+    linger,
     parse_action,
     parse_body,
     route_key,
@@ -749,10 +750,16 @@ def test_a_round_takes_a_limited_number_of_actions(
     assert call(api, "POST", path, {"kind": "move", "args": [unit, 0, 2]})[0] == 200
 
 
-def exchange(port: int, request: bytes) -> bytes:
-    """Send raw bytes to a local server and return everything it answers before it hangs up."""
+def exchange(port: int, request: bytes, *, late: bytes = b"") -> bytes:
+    """Send raw bytes to a local server and return everything it answers before it hangs up.
+
+    ``late`` is sent half a second after ``request``, when the server has answered it.
+    """
     with socket.create_connection(("127.0.0.1", port), timeout=5) as raw:
         raw.sendall(request)
+        if late:
+            time.sleep(0.5)
+            raw.sendall(late)
         chunks = []
         while chunk := raw.recv(4096):
             chunks.append(chunk)
@@ -838,6 +845,85 @@ def test_http_answers_a_refused_upload_instead_of_breaking_it_off(server: GameSe
     status, _, body = fetch(server, "POST", "/api/matches", large, headers)
     assert (status, json.loads(body)["error"]) == (403, "requests from another site are refused")
     assert json.loads(fetch(server, "GET", "/api/matches")[2])["matches"] == []
+
+
+@pytest.mark.parametrize(
+    ("head", "body", "status", "error"),
+    [
+        (
+            b"PUT /api/health HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 2\r\n\r\n",
+            b"{}",
+            501,
+            "not implemented",
+        ),
+        (
+            (
+                b"POST /api/matches HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+                b"Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n"
+            ),
+            b"0\r\n\r\n",
+            411,
+            "send the body with a Content-Length",
+        ),
+    ],
+)
+def test_an_answer_given_before_the_body_arrives_still_reaches_the_client(
+    server: GameServer, head: bytes, body: bytes, status: int, error: str
+) -> None:
+    # The server answers these from their headers alone. Python's HTTP clients send the body
+    # in a write of its own; if it reaches a connection the server has closed, the server's
+    # system answers it with a reset, and on Windows a reset throws away the answer the
+    # client has not read yet. Here the body comes once the server has answered.
+    answer = exchange(int(server.server_address[1]), head, late=body)
+    response_head, _, response_body = answer.partition(b"\r\n\r\n")
+    assert response_head.startswith(f"HTTP/1.0 {status} ".encode())
+    assert json.loads(response_body) == {"ok": False, "error": error}
+
+
+def test_a_reader_whose_time_is_up_reads_nothing() -> None:
+    ours, theirs = socket.socketpair()
+    with ours, theirs:
+        theirs.sendall(b"too late")
+        reader = server_module.DeadlineReader(ours, 0, 5)
+        with pytest.raises(TimeoutError, match="the request took too long"):
+            reader.readinto(bytearray(8))
+
+
+def test_linger_reads_what_is_left_until_the_client_closes() -> None:
+    ours, theirs = socket.socketpair()
+    with ours, theirs:
+        theirs.sendall(b"a body the server never read")
+        theirs.shutdown(socket.SHUT_WR)
+        started = time.monotonic()
+        linger(ours)
+        assert time.monotonic() - started < 1
+        assert theirs.recv(1) == b""  # the server's side is shut: the answer is complete
+
+
+def test_linger_gives_up_on_a_client_that_stays(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(server_module, "LINGER_SECONDS", 0.2)
+    ours, theirs = socket.socketpair()
+    with ours, theirs:
+        started = time.monotonic()
+        linger(ours)  # the client neither sends nor closes
+        assert 0.1 < time.monotonic() - started < 2
+
+
+def test_linger_reads_no_more_than_its_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(server_module, "DRAIN_LIMIT", 0)
+    ours, theirs = socket.socketpair()
+    with ours, theirs:
+        theirs.sendall(b"more than the limit")
+        started = time.monotonic()
+        linger(ours)  # one read, then it stops although the client is still there
+        assert time.monotonic() - started < 1
+
+
+def test_linger_takes_a_client_that_has_gone_in_its_stride() -> None:
+    ours, theirs = socket.socketpair()
+    theirs.close()
+    ours.close()
+    linger(ours)  # every call on a closed socket fails, and none of it escapes
 
 
 def test_a_client_that_resets_the_connection_leaves_no_traceback(

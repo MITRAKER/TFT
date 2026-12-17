@@ -10,6 +10,10 @@ All notable changes to this project are documented here. The format follows
 
 - `docs/HANDOFF.md`: where the project stands and how its characters are built, for the colleagues and the coding agent who take over the work on the champions' looks. It covers the releases and pull requests so far, the rules of the repository, the art direction, how the portraits and the 3D figures are made and drawn, the limits the tests hold them to, and the open items.
 
+### Fixed
+
+- `tft serve` no longer loses an answer it gives before a request's body has arrived. The server answers some requests from their headers alone: a method it does not serve, a body without a Content-Length, a body over the drain limit. Python's HTTP clients send the body in a write of its own, and when it reached a connection the server had already closed, the client's system got a reset; on Windows a reset throws away the answer the client has not read yet, so the client saw "connection aborted" instead of the error. The server now ends every connection with a lingering close: it says the answer is complete, reads and drops what the client still sends until the client closes, for at most 2 seconds and about 1 MiB, and then closes. This was also the cause of the occasional failures of the server's HTTP tests on Windows.
+
 ## [0.5.2] - 2026-12-17
 
 A patch for the playtest: a full log stays full, and the report survives a damaged log.
