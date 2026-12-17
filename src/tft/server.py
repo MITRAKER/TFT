@@ -69,6 +69,9 @@ REQUEST_SECONDS = 30
 DRAIN_LIMIT = 1024 * 1024
 """Bytes of an unwanted request body that are read and dropped before it is refused."""
 
+LINGER_SECONDS = 2.0
+"""Seconds a connection is still read after its answer, for what the client sends late."""
+
 LOOPBACK_NAMES = frozenset({"localhost"})
 """The DNS names every server answers to; an IP address needs no name."""
 
@@ -710,6 +713,39 @@ class GameServer(ThreadingHTTPServer):
         """
         del request, client_address  # the address names the client
         LOG.exception("unhandled error while serving a connection")
+
+    def shutdown_request(self, request: socket.socket | tuple[bytes, socket.socket]) -> None:
+        """End a connection in order: finish the answer, read what is left, then close.
+
+        The standard library closes right after the answer. If the client has sent
+        bytes the server never read, or sends them after that, the client's system
+        gets a reset, and on Windows a reset throws away the part of the answer the
+        client has not read yet. Python's own HTTP clients send a body in a write of
+        its own, so this happens whenever the server answers from the headers alone:
+        a method it does not serve, a body without a Content-Length, a body over the
+        drain limit.
+        """
+        if isinstance(request, socket.socket):  # pragma: no branch - TCP gives a socket
+            linger(request)
+        super().shutdown_request(request)
+
+
+def linger(connection: socket.socket) -> None:
+    """Tell the client the answer is complete, then read and drop what it still sends.
+
+    Reading stops when the client closes its side, after :data:`LINGER_SECONDS`,
+    or after about :data:`DRAIN_LIMIT` bytes, whichever comes first, so a client
+    cannot hold the connection open with it.
+    """
+    reader = DeadlineReader(connection, LINGER_SECONDS, LINGER_SECONDS)
+    buffer = bytearray(MAX_BODY)
+    try:
+        connection.shutdown(socket.SHUT_WR)
+        for _ in range(DRAIN_LIMIT // MAX_BODY + 1):
+            if not reader.readinto(buffer):
+                return
+    except OSError:  # the client has gone, or the time is up
+        return
 
 
 class DeadlineReader(io.RawIOBase):

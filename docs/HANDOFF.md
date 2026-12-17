@@ -470,18 +470,17 @@ are in [PLAYTEST.md](PLAYTEST.md):
   `git+https://github.com/MITRAKER/TFT.git@v0.5.2`, or a later release if
   visual changes ship first (see "The playtest freeze" in section 3).
 
-**A flaky test on Windows.** The investigation is paused and no fix has been
-started; work on it starts from `main`.
-- The test is
-  `tests/test_server.py::test_http_answers_a_refused_upload_instead_of_breaking_it_off`.
-- It failed once in five local full-suite runs on Windows.
-- It passed in 60 of 60 runs on its own, and the whole server test file passed
-  in 25 of 25 runs.
-- It sends a 600 KB body, which the server refuses with status 413. Before
-  answering, the server reads away up to 1 MiB of a refused body
-  (`discard_body` in `server.py`).
-- The suspected cause, not yet confirmed, is a connection reset on Windows
-  under the load of the full suite.
+**Flaky HTTP tests on Windows: fixed since this was first written.** Some of
+the server's HTTP tests failed now and then on Windows.
+- **The cause.** The server answers some requests from their headers alone.
+  Python's HTTP clients send the body in a write of its own. When the body
+  reached a connection the server had already closed, the client's system got a
+  reset, and on Windows a reset throws away the answer the client has not read.
+- **The fix.** The server now ends every connection with a lingering close
+  (`linger` in `server.py`).
+- **The test.**
+  `test_an_answer_given_before_the_body_arrives_still_reaches_the_client`
+  reproduced the old failure every time.
 
 **Smaller items, deferred.**
 - The date rule for the consent forms in [PLAYTEST.md](PLAYTEST.md) section 5
