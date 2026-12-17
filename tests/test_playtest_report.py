@@ -46,12 +46,13 @@ def play(
     *,
     setup: Setup = SETUP,
     place: int | None = 4,
+    at: datetime = NOW,
 ) -> Path:
     """Write one tester's match with the server's own log: one round per length."""
     readings = [0.0]
     for seconds in lengths:
         readings.append(readings[-1] + seconds)
-    log = PlaytestLog(folder / f"{code}.jsonl", clock=iter(readings).__next__, now=lambda: NOW)
+    log = PlaytestLog(folder / f"{code}.jsonl", clock=iter(readings).__next__, now=lambda: at)
     assert log.check() == 0
     watch = log.start(f"m-{code}", setup)
     for index in range(len(lengths)):
@@ -107,6 +108,7 @@ def test_a_whole_record_is_read_and_anything_else_is_not() -> None:
     )
     assert tool.parse_line(json.dumps({**MATCH, "pack": None})) is not None
     assert tool.parse_line(json.dumps({**ROUND, "seconds": 0, "place": 1, "actions": {}}))
+    assert tool.parse_line(json.dumps({**ROUND, "actions": {"buy": 300, "sell": 200}}))
 
 
 @pytest.mark.parametrize(
@@ -140,6 +142,9 @@ def test_a_whole_record_is_read_and_anything_else_is_not() -> None:
         json.dumps({**ROUND, "actions": {"dance": 1}}),
         json.dumps({**ROUND, "actions": {"buy": -1}}),
         json.dumps({**ROUND, "actions": ["buy"]}),
+        json.dumps({**ROUND, "actions": {"buy": 501}}),
+        json.dumps({**ROUND, "actions": {"buy": 300, "sell": 201}}),
+        json.dumps({**ROUND, "actions": {"buy": 10**4298}}),
         json.dumps({**ROUND, "match": 7}),
     ],
 )
@@ -281,7 +286,8 @@ def test_odd_lobbies_and_early_stoppers_are_left_out_and_checked(tmp_path: Path)
 
 
 def test_the_tester_table_shows_how_each_session_went(tmp_path: Path) -> None:
-    play(tmp_path, "T01", [95.0, *[40.0] * 9, 400.0, 30.0], place=1)
+    # 300.0 s is the edge of a long round and does not count as one; 400.0 s does.
+    play(tmp_path, "T01", [95.0, *[40.0] * 8, 300.0, 400.0, 30.0], place=1)
     play(tmp_path, "T02", [50.0] * 4, place=None)
     play(tmp_path, "T03", [59.6] * 12)
     text = text_of(tmp_path)
@@ -358,3 +364,25 @@ def test_main_prints_the_report_or_says_why_not(
     (tmp_path / "empty").mkdir()
     assert tool.main([str(tmp_path / "empty")]) == 2
     assert "no playtest record of format 1" in capsys.readouterr().err
+
+
+def test_the_heading_gives_the_first_and_the_last_day_played(tmp_path: Path) -> None:
+    play(tmp_path, "T01", [40.0] * 10, at=datetime(2027, 1, 14, 9, 30, tzinfo=UTC))
+    play(tmp_path, "T02", [40.0] * 10)
+    play(tmp_path, "T03", [40.0] * 10, at=datetime(2027, 1, 13, 18, 0, tzinfo=UTC))
+    assert text_of(tmp_path).startswith(
+        "Read 3 file(s): 3 match(es) and 30 round(s), 2027-01-12 to 2027-01-14 (UTC)."
+    )
+
+
+def test_a_log_with_impossible_action_counts_still_gets_a_report(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = play(tmp_path, "T01", [40.0] * 10)
+    # 4300 digits is the most Python turns into text; ten such counts add up to more.
+    huge = json.dumps({**ROUND, "round": "2-1", "match": "m-T01", "actions": {"buy": 10**4299}})
+    with path.open("a", encoding="ascii") as stream:
+        _ = stream.write(f"{huge}\n" * 10)
+    assert tool.main([str(tmp_path)]) == 0
+    text = capsys.readouterr().out
+    assert "- 10 line(s) held no record and were skipped." in text

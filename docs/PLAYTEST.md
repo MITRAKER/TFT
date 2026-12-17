@@ -422,7 +422,7 @@ Check Counted, Rounds and Ended in the tester's row, then file the sheet.
 | Problem | What to do |
 | --- | --- |
 | A refusal at start-up | Read the message; remove `--verbose`, `--rules` or `--pack`, or fix the file name. |
-| "is full" | Use the next code. |
+| "is full" | Nothing more is written to that file until the server stops, not even the round or match the terminal shows next. Use the next code. |
 | "already holds" | Stop unless it is the same tester after a restart. |
 | "cannot write" | Close any program that has the file open (Excel locks files). Every round until the terminal says "is written again" is lost, although its round line still appears; note which rounds. |
 | Crash | Run the same command again; the tester reloads and presses Play; the report will show 2 matches. |

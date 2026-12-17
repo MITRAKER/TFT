@@ -112,30 +112,56 @@ def test_a_round_never_lasts_less_than_nothing(tmp_path: Path) -> None:
     assert lines(log.path)[0]["seconds"] == 0.0
 
 
-def test_the_log_stops_at_its_limit_and_says_so_once(tmp_path: Path) -> None:
+def test_the_log_fills_to_its_limit_and_says_so_once(tmp_path: Path) -> None:
     told: list[str] = []
-    log = PlaytestLog(tmp_path / "T01.jsonl", notify_owner=told.append, limit=200)
-    for number in range(10):
+    log = PlaytestLog(tmp_path / "T01.jsonl", notify_owner=told.append, limit=204)
+    for number in range(6):
         log.write({"kind": "round", "n": number})
-    assert log.path.stat().st_size <= 200
-    assert len(lines(log.path)) == 5
-    assert told == [f"playtest: {log.path} is full; the rounds after this one are not recorded"]
+    # Six lines of 34 bytes end exactly on the limit, and the limit itself is allowed.
+    assert log.path.stat().st_size == 204
+    assert told == []
+    for number in range(6, 10):
+        log.write({"kind": "round", "n": number})
+    assert len(lines(log.path)) == 6
+    assert told == [f"playtest: {log.path} is full; nothing from here on is recorded in it"]
+
+
+def test_a_full_log_stays_full_even_for_a_shorter_line(tmp_path: Path) -> None:
+    told: list[str] = []
+    log = PlaytestLog(tmp_path / "T01.jsonl", notify_owner=told.append, limit=210)
+    for number in range(5):
+        log.write({"kind": "round", "n": number})
+    log.write({"kind": "round", "n": 5, "note": "x" * 20})
+    assert log.full
+    # 34 more bytes would fit under 210, but a line after the gap would be misleading.
+    log.write({"kind": "round", "n": 6})
+    assert [line["n"] for line in lines(log.path)] == [0, 1, 2, 3, 4]
+    assert told == [f"playtest: {log.path} is full; nothing from here on is recorded in it"]
 
 
 def test_a_failed_write_loses_one_line_and_the_owner_hears_of_it(tmp_path: Path) -> None:
     told: list[str] = []
+    held: list[bool] = []
+
+    def notify(message: str) -> None:
+        told.append(message)
+        held.append(log.lock.locked())
+
     path = tmp_path / "T01.jsonl"
-    log = PlaytestLog(path, notify_owner=told.append)
+    log = PlaytestLog(path, notify_owner=notify)
     path.mkdir()
     log.write({"kind": "round", "n": 1})
     log.write({"kind": "round", "n": 2})
     path.rmdir()
     log.write({"kind": "round", "n": 3})
-    assert [line["n"] for line in lines(path)] == [3]
+    log.write({"kind": "round", "n": 4})
+    assert [line["n"] for line in lines(path)] == [3, 4]
     assert len(told) == 2
     assert told[0].startswith(f"playtest: cannot write {path} (")
     assert told[0].endswith("); a line is lost")
     assert told[1] == f"playtest: {path} is written again"
+    # The owner is told outside the log's lock, so a slow terminal never holds up a write.
+    assert held == [False, False]
 
 
 def test_the_defaults_are_the_monotonic_clock_utc_and_silence(tmp_path: Path) -> None:
