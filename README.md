@@ -397,7 +397,8 @@ command with `tools/configure_repository.py`.
 
 ```text
 .github/            workflows, Dependabot, CODEOWNERS, issue and PR templates
-docs/               PRD, balance, playtest protocol, standards, release process, repository settings
+docs/               PRD, balance, playtest protocol, standards, release process, repository settings,
+                    and the handoff: where the project stands and how the characters are built
 src/tft/            the engine: rules, economy, roster, formation, market, strategies, items, combat,
                     environment, lessons, replay, view, server, playtest, cli
 src/tft/packs/      the built-in starter market pack
