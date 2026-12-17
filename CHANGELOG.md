@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-16
+
+A patch for the playtest: the server never prints a client's address when an error breaks off a connection.
+
 ### Fixed
 
 - `tft serve` no longer prints a client's IP address when an error breaks off a connection. The standard library's `handle_error` printed it with the traceback, also without `--verbose`, so a playtest server, which refuses `--verbose` to keep testers' addresses out of the terminal, could still show one on a rare socket error. The server now logs the error with its traceback and without the address.
@@ -119,7 +123,8 @@ First tagged release: the repository pipeline and the M0 mock of the game.
 - `tools/release_version.py`: tag-to-version check used by the Release workflow.
 - `tools/configure_repository.py`: applies the GitHub-side settings (Dependabot alerts and security updates, secret scanning, private vulnerability reporting, the `main` and release-tag rulesets) through the GitHub CLI.
 
-[Unreleased]: https://github.com/MITRAKER/TFT/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/MITRAKER/TFT/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/MITRAKER/TFT/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/MITRAKER/TFT/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/MITRAKER/TFT/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/MITRAKER/TFT/compare/v0.2.0...v0.3.0
