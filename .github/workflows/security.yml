@@ -38,10 +38,17 @@ jobs:
             pyproject.toml
             requirements-dev.txt
 
-      - name: Install the package (non-editable, so it is audited too) and the pinned tools
+      - name: Install the package, for its dependencies, and the pinned tools
         run: |
           python -m pip install --upgrade pip
           python -m pip install . -r requirements-dev.txt
+
+      # The package is not on PyPI, where the name "tft" belongs to an unrelated
+      # project: pip-audit would look up that project's releases instead of ours,
+      # and with --strict it fails on any version that project does not have.
+      # The package's dependencies stay installed and are audited.
+      - name: Leave the package itself out of the audit
+        run: python -m pip uninstall --yes tft
 
       - name: Audit every installed distribution against known vulnerabilities
         run: python -m pip_audit --strict --progress-spinner off --desc on
