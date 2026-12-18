@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-17
+
+A patch before the playtest: the game is now called Team Fight Tacticks, and the server no longer loses an answer it gives before a request's body has arrived.
+
 ### Added
 
 - `docs/HANDOFF.md`: where the project stands and how its characters are built, for the colleagues and the coding agent who take over the work on the champions' looks. It covers the releases and pull requests so far, the rules of the repository, the art direction, how the portraits and the 3D figures are made and drawn, the limits the tests hold them to, and the open items.
@@ -144,7 +148,8 @@ First tagged release: the repository pipeline and the M0 mock of the game.
 - `tools/release_version.py`: tag-to-version check used by the Release workflow.
 - `tools/configure_repository.py`: applies the GitHub-side settings (Dependabot alerts and security updates, secret scanning, private vulnerability reporting, the `main` and release-tag rulesets) through the GitHub CLI.
 
-[Unreleased]: https://github.com/MITRAKER/TFT/compare/v0.5.2...HEAD
+[Unreleased]: https://github.com/MITRAKER/TFT/compare/v0.5.3...HEAD
+[0.5.3]: https://github.com/MITRAKER/TFT/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/MITRAKER/TFT/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/MITRAKER/TFT/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/MITRAKER/TFT/compare/v0.4.0...v0.5.0

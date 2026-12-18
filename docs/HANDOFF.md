@@ -5,7 +5,8 @@ colleagues and the coding agent who take over the next piece of work: making
 the champions more beautiful. It covers what the game is, what has shipped, the
 rules of the repository, how the figures and portraits are made and drawn, the
 limits the tests hold them to, and what is still open. It was written on
-2026-12-17, when `main` was at `f68bb51` and v0.5.2 was the latest release.
+2026-12-17, when `main` was at `f68bb51` and v0.5.2 was the latest release, and
+updated for v0.5.3 the same day.
 
 ## 1. The task
 
@@ -118,7 +119,8 @@ commits, code, logs or requests to outside services.
 | v0.4.0 | 2026-12-15 | M3: the game in a browser (board, lobby, spectating, round summaries, 3D figures) |
 | v0.5.0 | 2026-12-16 | The playtest kit for M3: server-side round timing, the report tool, the protocol |
 | v0.5.1 | 2026-12-16 | The server never prints a client's IP address when a connection breaks |
-| v0.5.2 | 2026-12-17 | A full playtest log stays full; the report survives a damaged log. **The latest release, and `stable`.** |
+| v0.5.2 | 2026-12-17 | A full playtest log stays full; the report survives a damaged log |
+| v0.5.3 | 2026-12-17 | The game is called Team Fight Tacticks; the server no longer loses an answer it gives before a request's body arrives; this handoff. **The latest release, and `stable`.** |
 
 M3's exit criterion is a median round under 60 seconds. It is **not met yet**,
 because the playtest has not been run. On 2026-12-15 the owner decided that a
@@ -144,6 +146,10 @@ The merged pull requests, oldest first:
 | #25 | Release v0.5.1 |
 | #26 | The playtest log's edge cases, with tests for the size limit, the lock order and the clock order |
 | #27 | Release v0.5.2 |
+| #28 | This handoff |
+| #29 | The lingering close: the server no longer loses an answer it gives before a request's body arrives, which also fixed the flaky HTTP tests on Windows |
+| #30 | The game is renamed Team Fight Tacticks |
+| #31 | Release v0.5.3 |
 
 The checks behind every pull request:
 
@@ -467,11 +473,12 @@ are in [PLAYTEST.md](PLAYTEST.md):
 - a pilot session first;
 - 12 to 13 adult testers, so that 10 count;
 - every session installs
-  `git+https://github.com/MITRAKER/TFT.git@v0.5.2`, or a later release if
-  visual changes ship first (see "The playtest freeze" in section 3).
+  `git+https://github.com/MITRAKER/TFT.git@v0.5.3`, the first release named
+  Team Fight Tacticks, or a later release if visual changes ship first (see
+  "The playtest freeze" in section 3).
 
-**Flaky HTTP tests on Windows: fixed since this was first written.** Some of
-the server's HTTP tests failed now and then on Windows.
+**Flaky HTTP tests on Windows: fixed in v0.5.3.** Some of the server's HTTP
+tests failed now and then on Windows.
 - **The cause.** The server answers some requests from their headers alone.
   Python's HTTP clients send the body in a write of its own. When the body
   reached a connection the server had already closed, the client's system got a
