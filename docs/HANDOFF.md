@@ -6,7 +6,7 @@ the champions more beautiful. It covers what the game is, what has shipped, the
 rules of the repository, how the figures and portraits are made and drawn, the
 limits the tests hold them to, and what is still open. It was written on
 2026-12-17, when `main` was at `f68bb51` and v0.5.2 was the latest release, and
-updated for v0.5.3 the same day.
+updated for v0.5.3 on 2026-12-18.
 
 ## 1. The task
 
@@ -120,7 +120,7 @@ commits, code, logs or requests to outside services.
 | v0.5.0 | 2026-12-16 | The playtest kit for M3: server-side round timing, the report tool, the protocol |
 | v0.5.1 | 2026-12-16 | The server never prints a client's IP address when a connection breaks |
 | v0.5.2 | 2026-12-17 | A full playtest log stays full; the report survives a damaged log |
-| v0.5.3 | 2026-12-17 | The game is called Team Fight Tacticks; the server no longer loses an answer it gives before a request's body arrives; this handoff. **The latest release, and `stable`.** |
+| v0.5.3 | 2026-12-18 | The game is called Team Fight Tacticks; the server no longer loses an answer it gives before a request's body arrives; this handoff. **The latest release, and `stable`.** |
 
 M3's exit criterion is a median round under 60 seconds. It is **not met yet**,
 because the playtest has not been run. On 2026-12-15 the owner decided that a
@@ -149,6 +149,7 @@ The merged pull requests, oldest first:
 | #28 | This handoff |
 | #29 | The lingering close: the server no longer loses an answer it gives before a request's body arrives, which also fixed the flaky HTTP tests on Windows |
 | #30 | The game is renamed Team Fight Tacticks |
+| #32 | The dependency audit leaves the package itself out: the name `tft` on PyPI belongs to an unrelated project, whose releases pip-audit looked up instead of ours |
 | #31 | Release v0.5.3 |
 
 The checks behind every pull request:

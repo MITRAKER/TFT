@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-## [0.5.3] - 2026-12-17
+## [0.5.3] - 2026-12-18
 
 A patch before the playtest: the game is now called Team Fight Tacticks, and the server no longer loses an answer it gives before a request's body has arrived.
 
